@@ -188,18 +188,18 @@ recorded with who did it, when and why.
 - **Done when:** every approval or rejection has a matching audit row.
 
 ### 2.3 Milestones · L (the core feature)
-- [ ] Add a `milestones` table: post, sequence number, title, amount,
+- [x] Add a `milestones` table: post, sequence number, title, amount,
   status (`locked`, `open`, `proof_submitted`, `approved`, `rejected`).
-- [ ] Creating a post requires milestones that add up to `requestedAmount`.
+- [x] Creating a post requires milestones that add up to `requestedAmount`.
   Above a threshold (suggested ₹50,000) a post needs at least 2 milestones.
   Put the threshold in a single constant.
-- [ ] Only one milestone is `open` at a time. Donations count toward the
+- [x] Only one milestone is `open` at a time. Donations count toward the
   open milestone.
-- [ ] Add `milestone_id` to `proof_of_use`. Uploading proof moves the
+- [x] Add `milestone_id` to `proof_of_use`. Uploading proof moves the
   milestone to `proof_submitted`.
-- [ ] Admin approves or rejects the proof (audit-logged). Approval opens the
+- [x] Admin approves or rejects the proof (audit-logged). Approval opens the
   next milestone (and, from 2.5, releases its money).
-- [ ] Web: a milestone progress bar on each post card, proof upload per
+- [x] Web: a milestone progress bar on each post card, proof upload per
   milestone, and a review queue on the admin page.
 - **Done when:** a seeded 3-milestone post can be taken from milestone 1
   through to milestone 3 entirely through the UI.

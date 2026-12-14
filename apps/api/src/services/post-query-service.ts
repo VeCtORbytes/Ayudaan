@@ -1,9 +1,12 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { PublicPost } from "@ayudaan/shared-types";
 import { db } from "../db/client.js";
-import { organizations, posts, users } from "../db/schema.js";
+import { milestones, organizations, posts, users } from "../db/schema.js";
+import { milestoneRaised } from "./milestones.js";
 
-const VISIBLE_STATUSES: Array<PublicPost["status"]> = ["active", "funded"];
+// Completed ("closed") posts stay visible: a finished project with all its
+// proof is exactly what donors should be able to see.
+const VISIBLE_STATUSES: Array<PublicPost["status"]> = ["active", "funded", "closed"];
 
 /**
  * Single Responsibility (spec section 8): builds public-facing Post DTOs
@@ -48,7 +51,35 @@ export class PostQueryService {
       requestedAmount: row.requestedAmount,
       raisedAmount: row.raisedAmount,
       status: row.status,
+      milestones: [],
     };
+  }
+
+  // Adds each post's steps, with how much each has raised.
+  private async withMilestones(list: PublicPost[]): Promise<PublicPost[]> {
+    if (list.length === 0) return list;
+    const steps = await db
+      .select()
+      .from(milestones)
+      .where(inArray(milestones.postId, list.map((p) => p.id)))
+      .orderBy(asc(milestones.postId), asc(milestones.seq));
+
+    return list.map((post) => {
+      const own = steps.filter((m) => m.postId === post.id);
+      const raised = milestoneRaised(post.raisedAmount, own);
+      return {
+        ...post,
+        milestones: own.map((m, i) => ({
+          id: m.id,
+          seq: m.seq,
+          title: m.title,
+          amount: m.amount,
+          raised: raised[i],
+          status: m.status,
+          reviewNote: m.reviewNote,
+        })),
+      };
+    });
   }
 
   private baseSelect() {
@@ -79,20 +110,20 @@ export class PostQueryService {
     // but previously had no WHERE clause at all — every post showed
     // regardless of status, including flagged ones.
     const rows = await this.baseSelect().where(inArray(posts.status, VISIBLE_STATUSES));
-    return rows.map((row) => this.toPublicPost(row));
+    return this.withMilestones(rows.map((row) => this.toPublicPost(row)));
   }
 
   async listByUser(userId: number): Promise<PublicPost[]> {
     const rows = await this.baseSelect().where(
       and(eq(posts.authorUserId, userId), inArray(posts.status, VISIBLE_STATUSES))
     );
-    return rows.map((row) => this.toPublicPost(row));
+    return this.withMilestones(rows.map((row) => this.toPublicPost(row)));
   }
 
   async listByOrganization(organizationId: number): Promise<PublicPost[]> {
     const rows = await this.baseSelect().where(
       and(eq(posts.authorOrganizationId, organizationId), inArray(posts.status, VISIBLE_STATUSES))
     );
-    return rows.map((row) => this.toPublicPost(row));
+    return this.withMilestones(rows.map((row) => this.toPublicPost(row)));
   }
 }

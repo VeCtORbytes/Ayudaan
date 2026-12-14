@@ -4,6 +4,7 @@ import type { LikeStatus, PostComment, ProofEntry, PublicLedgerEntry, PublicPost
 import { useAuth } from "../../context/AuthContext";
 import { Avatar } from "../Avatar/Avatar";
 import { CommentSection } from "../CommentSection/CommentSection";
+import { Milestones } from "../Milestones/Milestones";
 import { ProofOfWork } from "../ProofOfWork/ProofOfWork";
 import { VerifiedStamp } from "../VerifiedStamp/VerifiedStamp";
 import styles from "./PostCard.module.css";
@@ -61,9 +62,14 @@ export function PostCard({
   const raised = Number(post.raisedAmount);
   const percent = requested > 0 ? Math.min(100, Math.round((raised / requested) * 100)) : 0;
 
-  const canUploadProof =
+  const isAuthor =
     (session?.type === "individual" && post.authorUserId === session.user.id) ||
     (session?.type === "org" && post.authorOrganizationId === session.organization.id);
+  // The step in progress; proof always goes to it. None once every step is approved.
+  const currentStep = post.milestones.find((m) => ["open", "proof_submitted", "rejected"].includes(m.status)) ?? null;
+  const canUploadProof = isAuthor && currentStep !== null;
+  const stepNumberById = Object.fromEntries(post.milestones.map((m) => [m.id, m.seq]));
+  const completed = post.status === "closed";
 
   useEffect(() => {
     if (commentsOpen && comments === null && fetchComments) {
@@ -127,7 +133,7 @@ export function PostCard({
       <div className={styles.amountRow}>
         <div>
           <span className={styles.amountLabel}>
-            {post.status === "funded" ? "Fully funded" : "Requesting"}
+            {completed ? "Completed" : post.status === "funded" ? "Fully funded" : "Requesting"}
           </span>
           <span className={`${styles.amount} mono`}>{formatRupees(post.requestedAmount)}</span>
         </div>
@@ -157,6 +163,9 @@ export function PostCard({
         <span className={styles.percent}>{percent}%</span>
       </div>
 
+      <Milestones milestones={post.milestones} />
+
+      {!completed && (
       <div className={styles.donateRow}>
         <label className={styles.amountInput}>
           ₹
@@ -185,10 +194,13 @@ export function PostCard({
           {submitting ? "Processing…" : "Donate Now"}
         </button>
       </div>
+      )}
 
       {(proofEntries.length > 0 || canUploadProof) && (
         <ProofOfWork
           entries={proofEntries}
+          currentStep={currentStep}
+          stepNumberById={stepNumberById}
           canUpload={canUploadProof}
           canVerify={isAuthenticated}
           uploading={uploadingProof}

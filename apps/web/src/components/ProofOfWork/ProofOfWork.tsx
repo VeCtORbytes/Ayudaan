@@ -1,18 +1,20 @@
 import type { ChangeEvent } from "react";
-import type { ProofEntry } from "@ayudaan/shared-types";
+import type { ProofEntry, PublicMilestone } from "@ayudaan/shared-types";
 import styles from "./ProofOfWork.module.css";
 
 interface EntryProps {
   entry: ProofEntry;
+  stepNumber?: number;
   canVerify: boolean;
   onVerify: () => void;
 }
 
-function ProofEntryRow({ entry, canVerify, onVerify }: EntryProps) {
+function ProofEntryRow({ entry, stepNumber, canVerify, onVerify }: EntryProps) {
   return (
     <div className={styles.entry}>
       <img src={entry.documentUrl} alt="Proof of use" className={styles.thumb} />
       <div className={styles.entryMeta}>
+        {stepNumber !== undefined && <span className={styles.stepTag}>Step {stepNumber}</span>}
         <span className={entry.verifiedByCommunity ? styles.verified : styles.unverified}>
           {entry.verifiedByCommunity ? "Verified by community" : "Awaiting community review"}
         </span>
@@ -29,6 +31,9 @@ function ProofEntryRow({ entry, canVerify, onVerify }: EntryProps) {
 
 interface ProofOfWorkProps {
   entries: ProofEntry[];
+  // The step proof is currently being collected for (null when all are done).
+  currentStep: PublicMilestone | null;
+  stepNumberById: Record<number, number>;
   canUpload: boolean;
   canVerify: boolean;
   uploading: boolean;
@@ -42,7 +47,21 @@ interface ProofOfWorkProps {
  * uploaded entry gets its own verify action. See spec section 9 for the
  * known simplification (single-confirm, not a threshold/voting model).
  */
-export function ProofOfWork({ entries, canUpload, canVerify, uploading, onUpload, onVerify }: ProofOfWorkProps) {
+export function ProofOfWork({
+  entries,
+  currentStep,
+  stepNumberById,
+  canUpload,
+  canVerify,
+  uploading,
+  onUpload,
+  onVerify,
+}: ProofOfWorkProps) {
+  const uploadLabel = (more: boolean) =>
+    uploading
+      ? "Uploading…"
+      : `${more && currentStep?.status === "proof_submitted" ? "Add more proof" : "Upload proof"} for step ${currentStep?.seq}`;
+
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (file) onUpload(file);
@@ -61,7 +80,7 @@ export function ProofOfWork({ entries, canUpload, canVerify, uploading, onUpload
           <span>Awaiting proof from recipient.</span>
           {canUpload && (
             <label className={styles.uploadLabel}>
-              {uploading ? "Uploading…" : "Upload proof"}
+              {uploadLabel(false)}
               <input type="file" accept="image/*,application/pdf" hidden disabled={uploading} onChange={handleFileChange} />
             </label>
           )}
@@ -69,11 +88,17 @@ export function ProofOfWork({ entries, canUpload, canVerify, uploading, onUpload
       ) : (
         <div className={styles.entries}>
           {entries.map((entry) => (
-            <ProofEntryRow key={entry.id} entry={entry} canVerify={canVerify} onVerify={() => onVerify(entry.id)} />
+            <ProofEntryRow
+              key={entry.id}
+              entry={entry}
+              stepNumber={stepNumberById[entry.milestoneId]}
+              canVerify={canVerify}
+              onVerify={() => onVerify(entry.id)}
+            />
           ))}
           {canUpload && (
             <label className={styles.uploadLabel}>
-              {uploading ? "Uploading…" : "Upload another"}
+              {uploadLabel(true)}
               <input type="file" accept="image/*,application/pdf" hidden disabled={uploading} onChange={handleFileChange} />
             </label>
           )}

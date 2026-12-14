@@ -56,7 +56,8 @@ export interface CreatePostInput {
   title: string;
   description: string;
   category?: string;
-  requestedAmount: number;
+  // The need, split into steps; the amount requested is their total.
+  milestones: Array<{ title: string; amount: number }>;
 }
 
 export async function createPost(input: CreatePostInput): Promise<{ id: number }> {
@@ -399,6 +400,39 @@ export async function reviewOrganization(
   devToken: string
 ): Promise<{ id: number; reviewStatus: string; verificationTier: VerificationTier }> {
   const res = await fetch(`${API_URL}/organizations/${orgId}/review`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${devToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ decision, reason }),
+  });
+  if (!res.ok) throw new Error(await parseErrorMessage(res, `Review failed: ${res.status}`));
+  return res.json();
+}
+
+export interface PendingMilestone {
+  id: number;
+  postId: number;
+  postTitle: string;
+  authorName: string;
+  seq: number;
+  stepCount: number;
+  title: string;
+  amount: string;
+  proofs: Array<{ id: number; documentUrl: string; uploadedAt: string }>;
+}
+
+export async function fetchPendingMilestones(devToken: string): Promise<PendingMilestone[]> {
+  const res = await fetch(`${API_URL}/milestones/pending-review`, { headers: { Authorization: `Bearer ${devToken}` } });
+  if (!res.ok) throw new Error(await parseErrorMessage(res, `GET /milestones/pending-review failed: ${res.status}`));
+  return res.json();
+}
+
+export async function reviewMilestone(
+  milestoneId: number,
+  decision: "approve" | "reject",
+  reason: string,
+  devToken: string
+): Promise<{ id: number; status: string; nextMilestoneId: number | null; postCompleted: boolean }> {
+  const res = await fetch(`${API_URL}/milestones/${milestoneId}/review`, {
     method: "POST",
     headers: { Authorization: `Bearer ${devToken}`, "Content-Type": "application/json" },
     body: JSON.stringify({ decision, reason }),

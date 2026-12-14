@@ -35,6 +35,18 @@ export const postStatusEnum = pgEnum("post_status", [
   "flagged",
 ]);
 
+// A post's money is requested in steps (milestones). Exactly one step is
+// "current" at a time: open (being worked on), proof_submitted (proof
+// uploaded, waiting for an admin), or rejected (proof not accepted, upload
+// again). Approving it marks it approved and opens the next locked step.
+export const milestoneStatusEnum = pgEnum("milestone_status", [
+  "locked",
+  "open",
+  "proof_submitted",
+  "approved",
+  "rejected",
+]);
+
 export const grantModeEnum = pgEnum("grant_mode", ["direct", "application"]);
 
 export const orgDocumentTypeEnum = pgEnum("org_document_type", ["darpan", "12a", "80g", "csr1", "other"]);
@@ -156,11 +168,38 @@ export const ledgerEntries = pgTable("ledger_entries", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+// The steps of a post, in order (seq 1, 2, 3...). Their amounts add up to
+// the post's requestedAmount. How much each step has raised isn't stored:
+// donations fill steps in order, so it's worked out from the post's
+// raisedAmount (see services/milestones.ts).
+export const milestones = pgTable(
+  "milestones",
+  {
+    id: serial("id").primaryKey(),
+    postId: integer("post_id")
+      .notNull()
+      .references(() => posts.id),
+    seq: integer("seq").notNull(),
+    title: varchar("title", { length: 255 }).notNull(),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+    status: milestoneStatusEnum("status").notNull().default("locked"),
+    reviewNote: text("review_note"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    onePerSeq: uniqueIndex("milestones_post_seq_unique").on(table.postId, table.seq),
+  })
+);
+
 export const proofOfUse = pgTable("proof_of_use", {
   id: serial("id").primaryKey(),
   postId: integer("post_id")
     .notNull()
     .references(() => posts.id),
+  // Which step this proof is for.
+  milestoneId: integer("milestone_id")
+    .notNull()
+    .references(() => milestones.id),
   documentUrl: text("document_url").notNull(),
   documentHash: varchar("document_hash", { length: 64 }).notNull(),
   verifiedByCommunity: boolean("verified_by_community").notNull().default(false),

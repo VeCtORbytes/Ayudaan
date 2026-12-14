@@ -3,9 +3,12 @@ import { AppShell } from "../../components/AppShell/AppShell";
 import {
   devLogin,
   fetchAdminActions,
+  fetchPendingMilestones,
   fetchPendingOrganizations,
+  reviewMilestone,
   reviewOrganization,
   type AdminAction,
+  type PendingMilestone,
   type PendingOrganization,
 } from "../../lib/api";
 import styles from "./Admin.module.css";
@@ -29,6 +32,9 @@ export function Admin() {
   const [loggingIn, setLoggingIn] = useState(false);
 
   const [pending, setPending] = useState<PendingOrganization[] | null>(null);
+  const [pendingSteps, setPendingSteps] = useState<PendingMilestone[]>([]);
+  const [stepReasons, setStepReasons] = useState<Record<number, string>>({});
+  const [decidingStepId, setDecidingStepId] = useState<number | null>(null);
   const [log, setLog] = useState<AdminAction[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reasons, setReasons] = useState<Record<number, string>>({});
@@ -36,8 +42,13 @@ export function Admin() {
 
   const load = useCallback(async (token: string) => {
     try {
-      const [orgs, actions] = await Promise.all([fetchPendingOrganizations(token), fetchAdminActions(token)]);
+      const [orgs, steps, actions] = await Promise.all([
+        fetchPendingOrganizations(token),
+        fetchPendingMilestones(token),
+        fetchAdminActions(token),
+      ]);
       setPending(orgs);
+      setPendingSteps(steps);
       setLog(actions);
       setLoadError(null);
     } catch (err) {
@@ -75,6 +86,20 @@ export function Admin() {
       setLoadError(errorText(err));
     } finally {
       setDecidingId(null);
+    }
+  }
+
+  async function handleStepDecision(milestoneId: number, decision: "approve" | "reject") {
+    if (!devToken) return;
+    setDecidingStepId(milestoneId);
+    try {
+      await reviewMilestone(milestoneId, decision, stepReasons[milestoneId] ?? "", devToken);
+      setStepReasons({ ...stepReasons, [milestoneId]: "" });
+      await load(devToken);
+    } catch (err) {
+      setLoadError(errorText(err));
+    } finally {
+      setDecidingStepId(null);
     }
   }
 
@@ -189,6 +214,80 @@ export function Admin() {
                             className={styles.rejectButton}
                             disabled={busy || !reason.trim()}
                             onClick={() => handleDecision(org.id, "reject")}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+
+        <h2>Step proofs waiting for review</h2>
+        <p className={styles.note}>
+          Approving a step opens the next one. Approving the last step completes the post.
+        </p>
+        {pendingSteps.length === 0 ? (
+          <p className={styles.empty}>No proof waiting for review.</p>
+        ) : (
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Post</th>
+                <th>Step</th>
+                <th>Proof</th>
+                <th>Decision</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pendingSteps.map((step) => {
+                const reason = stepReasons[step.id] ?? "";
+                const busy = decidingStepId === step.id;
+                return (
+                  <tr key={step.id}>
+                    <td>
+                      {step.postTitle}
+                      <div className={styles.note}>by {step.authorName}</div>
+                    </td>
+                    <td>
+                      Step {step.seq} of {step.stepCount}: {step.title}
+                      <div className="mono">₹{Number(step.amount).toLocaleString("en-IN")}</div>
+                    </td>
+                    <td>
+                      {step.proofs.map((proof, i) => (
+                        <div key={proof.id}>
+                          <a href={proof.documentUrl} target="_blank" rel="noreferrer">
+                            File {i + 1}
+                          </a>
+                        </div>
+                      ))}
+                    </td>
+                    <td>
+                      <div className={styles.decision}>
+                        <input
+                          className={styles.input}
+                          placeholder="Reason (required)"
+                          value={reason}
+                          onChange={(e) => setStepReasons({ ...stepReasons, [step.id]: e.target.value })}
+                        />
+                        <div className={styles.decisionButtons}>
+                          <button
+                            type="button"
+                            className={styles.approveButton}
+                            disabled={busy || !reason.trim()}
+                            onClick={() => handleStepDecision(step.id, "approve")}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.rejectButton}
+                            disabled={busy || !reason.trim()}
+                            onClick={() => handleStepDecision(step.id, "reject")}
                           >
                             Reject
                           </button>

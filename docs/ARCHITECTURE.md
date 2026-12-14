@@ -228,6 +228,20 @@ there and never construct a provider themselves. The server logs every
 mock in use at startup, and refuses to start in production while any
 mock is active unless `ALLOW_MOCKS=true`.
 
+## Milestones — a post's need, in steps (BUILD-PLAN 2.3)
+
+Every post is created with one or more steps (`milestones` table) via
+`createPostWithMilestones` in `services/milestones.ts`; their amounts add
+up to `requestedAmount`, and requests over
+`MULTI_MILESTONE_THRESHOLD_RUPEES` need at least two. Step 1 starts
+`open`, the rest `locked`. Proof uploaded to a post always attaches to
+the current step and moves it to `proof_submitted`; an admin then
+approves (next step opens; the last one closes the post) or rejects with
+a reason, through `routes/milestones.ts`, audit-logged via
+`logAdminAction`. How much each step has raised is not stored: donations
+fill steps in order, computed from `posts.raisedAmount` by
+`milestoneRaised`.
+
 ## Proof-of-Work — wired, not stubs
 
 Real file upload via multer (memory storage) → `IDocumentStorage` →

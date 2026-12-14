@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "./client.js";
 import { orgMemberships, organizations, posts, users } from "./schema.js";
 import { hashPassword } from "../auth/password.js";
+import { createPostWithMilestones } from "../services/milestones.js";
 
 // Dev-only seed data — mirrors what the frontend previously rendered from
 // apps/web/src/data/mock.ts, now persisted for real so GET /posts has
@@ -101,6 +102,8 @@ async function main() {
         })
         .returning();
 
+  // Each demo post's need is split into steps (milestones). The last one is
+  // the 3-step post used to try the whole proof-and-approve cycle.
   const demoPosts = [
     {
       authorUserId: arjun.id,
@@ -108,9 +111,7 @@ async function main() {
       description:
         "My father needs urgent bypass surgery. Any support gets him back to his tea stall and back to us.",
       category: "Medical Emergency",
-      requestedAmount: "25000",
-      raisedAmount: "0",
-      status: "active" as const,
+      milestones: [{ title: "Surgery and hospital stay", amount: 25000 }],
     },
     {
       authorOrganizationId: reliefWarriors.id,
@@ -118,9 +119,10 @@ async function main() {
       description:
         "Distributing food, clean water, and temporary shelter kits to families displaced by this week's floods.",
       category: "Disaster Relief",
-      requestedAmount: "100000",
-      raisedAmount: "0",
-      status: "active" as const,
+      milestones: [
+        { title: "Food and clean water for 200 families", amount: 60000 },
+        { title: "Temporary shelter kits", amount: 40000 },
+      ],
     },
     {
       authorOrganizationId: helpingHands.id,
@@ -128,13 +130,23 @@ async function main() {
       description:
         "Notebooks, uniforms, and a full term of supplies for the government school in Vikarabad district.",
       category: "Education",
-      requestedAmount: "40000",
-      raisedAmount: "0",
-      status: "active" as const,
+      milestones: [{ title: "Notebooks, uniforms and term supplies", amount: 40000 }],
+    },
+    {
+      authorOrganizationId: reliefWarriors.id,
+      title: "Rebuild 3 flood-damaged classrooms in Dhemaji",
+      description:
+        "Three classrooms at the village school were wrecked by the floods. We'll rebuild them in three stages and post proof after each one.",
+      category: "Education",
+      milestones: [
+        { title: "Clear debris and repair the walls", amount: 30000 },
+        { title: "New roof and wiring", amount: 30000 },
+        { title: "Desks, blackboards and handover", amount: 30000 },
+      ],
     },
   ];
 
-  for (const demoPost of demoPosts) {
+  for (const { milestones: steps, ...demoPost } of demoPosts) {
     const authorCondition = demoPost.authorUserId
       ? eq(posts.authorUserId, demoPost.authorUserId)
       : eq(posts.authorOrganizationId, demoPost.authorOrganizationId!);
@@ -143,7 +155,7 @@ async function main() {
       .from(posts)
       .where(and(authorCondition, eq(posts.title, demoPost.title)));
     if (!existingPost) {
-      await db.insert(posts).values(demoPost);
+      await createPostWithMilestones({ ...demoPost, raisedAmount: "0", status: "active" }, steps);
     }
   }
 

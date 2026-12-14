@@ -14,6 +14,20 @@ export interface PublicAuthor {
   verificationTier: VerificationTier;
 }
 
+export type MilestoneStatus = "locked" | "open" | "proof_submitted" | "approved" | "rejected";
+
+// One step of a post. `raised` is how much of this step's amount has come
+// in: donations fill steps in order.
+export interface PublicMilestone {
+  id: number;
+  seq: number;
+  title: string;
+  amount: string;
+  raised: string;
+  status: MilestoneStatus;
+  reviewNote: string | null; // why the proof was rejected, if it was
+}
+
 export interface PublicPost {
   id: number;
   author: PublicAuthor;
@@ -25,6 +39,7 @@ export interface PublicPost {
   requestedAmount: string;
   raisedAmount: string;
   status: "draft" | "active" | "funded" | "closed" | "flagged";
+  milestones: PublicMilestone[];
   daysLeft?: number;
 }
 
@@ -41,6 +56,7 @@ export interface PublicLedgerEntry {
 export interface ProofEntry {
   id: number;
   postId: number;
+  milestoneId: number;
   documentUrl: string;
   documentHash: string;
   verifiedByCommunity: boolean;

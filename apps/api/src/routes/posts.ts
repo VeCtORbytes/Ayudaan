@@ -10,6 +10,7 @@ import { ContributionService } from "../services/contribution-service.js";
 import { LedgerService } from "../services/ledger-service.js";
 import { PaymentService } from "../services/payment-service.js";
 import { PostQueryService } from "../services/post-query-service.js";
+import { createPostWithMilestones, parseMilestones } from "../services/milestones.js";
 
 export const postsRouter = Router();
 
@@ -30,7 +31,7 @@ postsRouter.get("/posts", async (_req, res) => {
 // need — requireAnyAuth (spec section 8) accepts either login surface,
 // and whichever one succeeded determines the author fields below.
 postsRouter.post("/posts", requireAnyAuth, async (req, res) => {
-  const { title, description, category, requestedAmount } = req.body ?? {};
+  const { title, description, category, requestedAmount, milestones } = req.body ?? {};
 
   if (typeof title !== "string" || !title.trim()) {
     res.status(400).json({ message: "title is required." });
@@ -40,25 +41,26 @@ postsRouter.post("/posts", requireAnyAuth, async (req, res) => {
     res.status(400).json({ message: "description is required." });
     return;
   }
-  const amount = Number(requestedAmount);
-  if (!Number.isFinite(amount) || amount <= 0) {
-    res.status(400).json({ message: "requestedAmount must be a positive number." });
+  // The amount requested is the total of the steps. If the client sends a
+  // total too, it must match, so a typo can't silently change the ask.
+  const { total } = parseMilestones(milestones);
+  if (requestedAmount !== undefined && Number(requestedAmount).toFixed(2) !== total) {
+    res.status(400).json({ message: `The steps add up to ₹${total}, not ₹${requestedAmount}.` });
     return;
   }
 
-  const [post] = await db
-    .insert(posts)
-    .values({
+  const post = await createPostWithMilestones(
+    {
       authorUserId: req.user?.userId ?? null,
       authorOrganizationId: req.orgSession?.organizationId ?? null,
       title: title.trim(),
       description: description.trim(),
       category: typeof category === "string" && category.trim() ? category.trim() : null,
-      requestedAmount: amount.toFixed(2),
       raisedAmount: "0",
       status: "active",
-    })
-    .returning({ id: posts.id });
+    },
+    milestones
+  );
 
   res.status(201).json({ id: post.id });
 });

@@ -1,11 +1,23 @@
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Request } from "express";
 import { Router } from "express";
 import multer from "multer";
 import { requireAnyAuth, requireIndividualAuth } from "../auth/middleware.js";
 import { db } from "../db/client.js";
-import { posts, proofOfUse } from "../db/schema.js";
+import { milestones, posts, proofOfUse } from "../db/schema.js";
 import { documentStorage } from "../providers.js";
+import { HttpError } from "../http-error.js";
+import { CURRENT_STATUSES, currentMilestone } from "../services/milestones.js";
+
+const toProofEntry = (e: typeof proofOfUse.$inferSelect) => ({
+  id: e.id,
+  postId: e.postId,
+  milestoneId: e.milestoneId,
+  documentUrl: e.documentUrl,
+  documentHash: e.documentHash,
+  verifiedByCommunity: e.verifiedByCommunity,
+  uploadedAt: e.uploadedAt.toISOString(),
+});
 
 export const proofRouter = Router();
 
@@ -40,21 +52,16 @@ proofRouter.get("/posts/:id/proof", async (req, res) => {
     .where(eq(proofOfUse.postId, postId))
     .orderBy(proofOfUse.uploadedAt);
 
-  res.json(
-    entries.map((e) => ({
-      id: e.id,
-      postId: e.postId,
-      documentUrl: e.documentUrl,
-      documentHash: e.documentHash,
-      verifiedByCommunity: e.verifiedByCommunity,
-      uploadedAt: e.uploadedAt.toISOString(),
-    }))
-  );
+  res.json(entries.map(toProofEntry));
 });
 
 // Only the post's own author (individual or org) can upload proof —
 // requireAnyAuth just gets us a session; we separately check it actually
 // matches this post's author, not just "someone is logged in."
+//
+// Proof always belongs to the step currently in progress, and uploading
+// it sends that step to the admin review queue (proof_submitted). More
+// files can be added while it waits.
 proofRouter.post("/posts/:id/proof", requireAnyAuth, upload.single("file"), async (req, res) => {
   const postId = Number(req.params.id);
   if (!Number.isInteger(postId)) {
@@ -76,26 +83,38 @@ proofRouter.post("/posts/:id/proof", requireAnyAuth, upload.single("file"), asyn
     return;
   }
 
+  const step = await currentMilestone(postId);
+  if (!step) {
+    res.status(409).json({ message: "Every step of this post is already approved." });
+    return;
+  }
+
   const stored = await documentStorage.save(req.file.buffer, req.file.originalname);
 
-  const [entry] = await db
-    .insert(proofOfUse)
-    .values({
-      postId,
-      documentUrl: stored.url,
-      documentHash: stored.hash,
-      verifiedByCommunity: false,
-    })
-    .returning();
+  const entry = await db.transaction(async (tx) => {
+    // Re-checked inside the UPDATE: if an admin approved this step a
+    // moment ago, don't reopen it.
+    const [stillCurrent] = await tx
+      .update(milestones)
+      .set({ status: "proof_submitted", reviewNote: null })
+      .where(and(eq(milestones.id, step.id), inArray(milestones.status, [...CURRENT_STATUSES])))
+      .returning({ id: milestones.id });
+    if (!stillCurrent) throw new HttpError(409, "This step was just reviewed. Reload and try again.");
 
-  res.status(201).json({
-    id: entry.id,
-    postId: entry.postId,
-    documentUrl: entry.documentUrl,
-    documentHash: entry.documentHash,
-    verifiedByCommunity: entry.verifiedByCommunity,
-    uploadedAt: entry.uploadedAt.toISOString(),
+    const [inserted] = await tx
+      .insert(proofOfUse)
+      .values({
+        postId,
+        milestoneId: step.id,
+        documentUrl: stored.url,
+        documentHash: stored.hash,
+        verifiedByCommunity: false,
+      })
+      .returning();
+    return inserted;
   });
+
+  res.status(201).json(toProofEntry(entry));
 });
 
 // NOTE (simplification, flagged honestly): a single logged-in individual
