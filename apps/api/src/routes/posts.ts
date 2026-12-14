@@ -5,7 +5,7 @@ import { attachIndividualIfPresent, requireAnyAuth } from "../auth/middleware.js
 import { db } from "../db/client.js";
 import { posts, users } from "../db/schema.js";
 import { DrizzleLedgerRepository } from "../db/repositories/ledger-repository.js";
-import { MockPaymentProvider } from "../payments/mock-payment-provider.js";
+import { paymentProvider } from "../providers.js";
 import { ContributionService } from "../services/contribution-service.js";
 import { LedgerService } from "../services/ledger-service.js";
 import { PaymentService } from "../services/payment-service.js";
@@ -13,12 +13,12 @@ import { PostQueryService } from "../services/post-query-service.js";
 
 export const postsRouter = Router();
 
-// Composition root for this route module — real implementations wired to
-// the interfaces from spec section 8. Swapping MockPaymentProvider for
-// RazorpayProvider later is a one-line change here, nowhere else.
+// Services for this route module, wired to the interfaces from spec
+// section 8. Which payment provider (mock or Razorpay) is decided in
+// providers.ts from the keys in .env, not here.
 const postQueryService = new PostQueryService();
 const ledgerService = new LedgerService(new DrizzleLedgerRepository());
-const paymentService = new PaymentService(new MockPaymentProvider());
+const paymentService = new PaymentService(paymentProvider);
 const contributionService = new ContributionService(paymentService, ledgerService);
 
 postsRouter.get("/posts", async (_req, res) => {

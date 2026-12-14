@@ -218,6 +218,16 @@ secrets ever matched again; (2) `env.ts` now fails fast at startup if
 `JWT_SECRET === ORG_JWT_SECRET`, and `.env.example`'s two placeholders are
 visibly different so nobody copies identical values by accident.
 
+## External services — mock until keys are set (ADR 0008)
+
+`apps/api/src/providers.ts` is the single place that picks each external
+service's implementation: the real adapter when all of its keys are set
+in `.env`, otherwise a mock (today: `MockPaymentProvider` for payments,
+`LocalDiskStorage` for files). Routes import the chosen instance from
+there and never construct a provider themselves. The server logs every
+mock in use at startup, and refuses to start in production while any
+mock is active unless `ALLOW_MOCKS=true`.
+
 ## Proof-of-Work — wired, not stubs
 
 Real file upload via multer (memory storage) → `IDocumentStorage` →
@@ -317,8 +327,8 @@ because `Home`, `IndividualProfile`, and `OrgProfile` all render the same
 
 ## Backend routes (`apps/api`) — wired, not stubs
 
-`POST /posts/:id/donate` → `PaymentService.charge` (via `MockPaymentProvider`
-for local dev) → `LedgerService.recordDonation` (via
+`POST /posts/:id/donate` → `PaymentService.charge` (via the provider chosen
+in `providers.ts`; `MockPaymentProvider` until Razorpay keys are set) → `LedgerService.recordDonation` (via
 `DrizzleLedgerRepository`, real SHA-256 hash chaining) → `posts.raisedAmount`
 updated. `GET /posts` joins `users`/`organizations` via `PostQueryService`
 to build the `PublicPost` DTOs the frontend consumes; `GET /posts/:id/ledger`

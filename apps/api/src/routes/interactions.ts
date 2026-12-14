@@ -4,18 +4,17 @@ import { attachIndividualIfPresent, requireIndividualAuth } from "../auth/middle
 import { db } from "../db/client.js";
 import { comments, likes, users } from "../db/schema.js";
 import { DrizzleLedgerRepository } from "../db/repositories/ledger-repository.js";
-import { MockPaymentProvider } from "../payments/mock-payment-provider.js";
+import { paymentProvider } from "../providers.js";
 import { ContributionService } from "../services/contribution-service.js";
 import { LedgerService } from "../services/ledger-service.js";
 import { PaymentService } from "../services/payment-service.js";
 
 export const interactionsRouter = Router();
 
-// Same composition-root pattern as posts.ts — a separate instance, not a
-// shared import, so each route module stays independently readable
-// (spec section 13: one module, one thing to understand).
+// Same pattern as posts.ts: this module builds its own services, but the
+// payment provider itself comes from providers.ts.
 const contributionService = new ContributionService(
-  new PaymentService(new MockPaymentProvider()),
+  new PaymentService(paymentProvider),
   new LedgerService(new DrizzleLedgerRepository())
 );
 

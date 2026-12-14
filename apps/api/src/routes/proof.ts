@@ -5,14 +5,13 @@ import multer from "multer";
 import { requireAnyAuth, requireIndividualAuth } from "../auth/middleware.js";
 import { db } from "../db/client.js";
 import { posts, proofOfUse } from "../db/schema.js";
-import { LocalDiskStorage } from "../storage/local-disk-storage.js";
+import { documentStorage } from "../providers.js";
 
 export const proofRouter = Router();
 
 // In-memory buffer, then handed to IDocumentStorage — keeps the storage
 // swap (local disk -> S3/R2 later) independent of how multer is wired.
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
-const documentStorage = new LocalDiskStorage();
 
 async function getPost(postId: number) {
   const [post] = await db.select().from(posts).where(eq(posts.id, postId)).limit(1);
