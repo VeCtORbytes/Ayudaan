@@ -1,0 +1,129 @@
+.wrap {
+  max-width: 520px;
+  margin: var(--space-6) auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.card,
+.uploadForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-5);
+}
+
+.step {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-ink-soft);
+  font-weight: 600;
+  margin-top: var(--space-2);
+}
+
+.label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.optional,
+.hint {
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--color-ink-soft);
+}
+
+.input {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
+  font-size: 14px;
+  font-family: var(--font-body);
+  font-weight: 400;
+}
+
+.radioRow {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.radio {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 400;
+}
+
+.submit {
+  background: var(--color-ink);
+  color: var(--color-paper);
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: var(--space-3);
+  font-weight: 600;
+  cursor: pointer;
+}
+.submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.error {
+  color: var(--color-stamp);
+  font-size: 13px;
+  background: #fbeceb;
+  border: 1px solid #e3b3ae;
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
+}
+
+.docList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-size: 14px;
+  color: var(--color-verified);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.done {
+  font-size: 14px;
+  font-weight: 600;
+  align-self: flex-end;
+}
+
+.docRejected {
+  color: var(--color-stamp);
+}
+
+.statusApproved,
+.statusRejected {
+  font-size: 14px;
+  line-height: 1.5;
+  border-radius: var(--radius-sm);
+  padding: var(--space-3);
+}
+
+.statusApproved {
+  color: var(--color-verified);
+  border: 1px solid var(--color-verified);
+}
+
+.statusRejected {
+  color: var(--color-stamp);
+  background: #fbeceb;
+  border: 1px solid #e3b3ae;
+}

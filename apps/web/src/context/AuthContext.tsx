@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import * as api from "../lib/api";
-import type { OrgOption } from "../lib/api";
+import type { OrgOption, RegisterOrgInput } from "../lib/api";
 import { clearSession, getStoredSession, storeSession, type StoredSession } from "../lib/auth";
 
 interface AuthContextValue {
@@ -11,6 +11,8 @@ interface AuthContextValue {
   // Returns a list of orgs to choose from if the account belongs to more
   // than one and none was specified — null means login succeeded outright.
   loginOrg: (email: string, password: string, organizationId?: number) => Promise<OrgOption[] | null>;
+  // Signs up a new organization and logs in as its admin.
+  registerOrg: (input: RegisterOrgInput) => Promise<void>;
   logout: () => void;
 }
 
@@ -44,6 +46,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return null;
   }
 
+  async function registerOrg(input: RegisterOrgInput) {
+    const result = await api.registerOrg(input);
+    const next: StoredSession = { type: "org", token: result.token, organization: result.organization };
+    storeSession(next);
+    setSession(next);
+  }
+
   function logout() {
     clearSession();
     setSession(null);
@@ -51,7 +60,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ session, isAuthenticated: session !== null, loginIndividual, registerIndividual, loginOrg, logout }}
+      value={{
+        session,
+        isAuthenticated: session !== null,
+        loginIndividual,
+        registerIndividual,
+        loginOrg,
+        registerOrg,
+        logout,
+      }}
     >
       {children}
     </AuthContext.Provider>

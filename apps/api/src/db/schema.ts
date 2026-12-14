@@ -37,6 +37,15 @@ export const postStatusEnum = pgEnum("post_status", [
 
 export const grantModeEnum = pgEnum("grant_mode", ["direct", "application"]);
 
+export const orgDocumentTypeEnum = pgEnum("org_document_type", ["darpan", "12a", "80g", "csr1", "other"]);
+
+export const orgDocumentStatusEnum = pgEnum("org_document_status", ["pending", "approved", "rejected"]);
+
+// Where an organization is in the admin review: waiting, approved, or
+// rejected (with the reason in reviewNote, shown to the org so it can fix
+// its documents and upload again, which puts it back to pending).
+export const orgReviewStatusEnum = pgEnum("org_review_status", ["pending", "approved", "rejected"]);
+
 export const grantApplicationStatusEnum = pgEnum("grant_application_status", [
   "submitted",
   "approved",
@@ -70,7 +79,27 @@ export const organizations = pgTable("organizations", {
   verificationTier: verificationTierEnum("verification_tier")
     .notNull()
     .default("unverified"),
+  reviewStatus: orgReviewStatusEnum("review_status").notNull().default("pending"),
+  reviewNote: text("review_note"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Registration papers an organization uploads when it signs up (Darpan,
+// 12A, 80G, CSR-1), reviewed by an admin before the org is verified.
+// documentHash is the sha256 of the file bytes, so a swapped file is
+// detectable.
+export const orgDocuments = pgTable("org_documents", {
+  id: serial("id").primaryKey(),
+  organizationId: integer("organization_id")
+    .notNull()
+    .references(() => organizations.id),
+  docType: orgDocumentTypeEnum("doc_type").notNull(),
+  docNumber: varchar("doc_number", { length: 64 }),
+  documentUrl: text("document_url").notNull(),
+  documentHash: varchar("document_hash", { length: 64 }).notNull(),
+  status: orgDocumentStatusEnum("status").notNull().default("pending"),
+  reviewNote: text("review_note"),
+  uploadedAt: timestamp("uploaded_at").notNull().defaultNow(),
 });
 
 // Scoped role within one organization — Reviewer vs Org Admin (spec
@@ -225,4 +254,21 @@ export const chainAnchors = pgTable("chain_anchors", {
   batchStartLedgerId: integer("batch_start_ledger_id").notNull(),
   batchEndLedgerId: integer("batch_end_ledger_id").notNull(),
   anchoredAt: timestamp("anchored_at"),
+});
+
+// Who did what, when and why, for every admin action (spec section 9:
+// verification changes, payout freezes and overrides are logged with
+// actor, timestamp and reason). Append-only: the migration adds a trigger
+// that rejects UPDATE and DELETE. Write only through logAdminAction().
+export const adminActions = pgTable("admin_actions", {
+  id: serial("id").primaryKey(),
+  // "dev" = the env-file admin login today; "staff" once BUILD-PLAN 2.10
+  // adds real staff accounts.
+  actorType: varchar("actor_type", { length: 16 }).notNull(),
+  actor: varchar("actor", { length: 255 }).notNull(),
+  action: varchar("action", { length: 64 }).notNull(),
+  targetType: varchar("target_type", { length: 32 }).notNull(),
+  targetId: integer("target_id").notNull(),
+  reason: text("reason").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });

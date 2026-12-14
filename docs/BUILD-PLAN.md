@@ -167,23 +167,23 @@ visible publicly, working end to end on mocks.
 ### 2.1 NGO and company sign-up · M
 Right now organizations exist only in the seed data. Nobody can sign up as
 one.
-- [ ] `POST /org-register`: creates a user, an organization and an `admin`
+- [x] `POST /org-register`: creates a user, an organization and an `admin`
   membership in one transaction.
-- [ ] Add an `org_documents` table (org, type `darpan|12a|80g|csr1|other`,
+- [x] Add an `org_documents` table (org, type `darpan|12a|80g|csr1|other`,
   number, file URL, file hash, status, review note), plus
   `POST /organizations/:id/documents` for uploads. Files go through
   `documentStorage` from `providers.ts`.
-- [ ] Web: an org sign-up page with document upload.
+- [x] Web: an org sign-up page with document upload.
 - **Done when:** a new NGO can sign up, upload its documents and appear in
   the admin "pending" list.
 
 ### 2.2 Audit log of admin actions · S
 The spec requires every verification change, freeze and override to be
 recorded with who did it, when and why.
-- [ ] Add an `admin_actions` table (actor, action, target type and id,
+- [x] Add an `admin_actions` table (actor, action, target type and id,
   reason, timestamp). Rows are only ever inserted, never changed.
-- [ ] Route every admin action through one `logAdminAction()` helper.
-- [ ] Org approval gets an **approve or reject, with a reason** step.
+- [x] Route every admin action through one `logAdminAction()` helper.
+- [x] Org approval gets an **approve or reject, with a reason** step.
   Rejected orgs see the reason and can upload again.
 - **Done when:** every approval or rejection has a matching audit row.
 

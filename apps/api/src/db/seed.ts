@@ -61,6 +61,7 @@ async function main() {
           reg12a80g: "AAAAA0000A",
           csr1Registered: false,
           verificationTier: "document_verified",
+          reviewStatus: "approved",
         })
         .returning();
 
@@ -96,6 +97,7 @@ async function main() {
           reg12a80g: "AAAAA1111A",
           csr1Registered: true,
           verificationTier: "csr_eligible",
+          reviewStatus: "approved",
         })
         .returning();
 

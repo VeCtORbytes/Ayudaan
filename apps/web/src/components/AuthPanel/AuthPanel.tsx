@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import type { OrgOption } from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
 import { Avatar } from "../Avatar/Avatar";
@@ -28,6 +29,11 @@ export function AuthPanel() {
           <Avatar name={label} size="sm" />
           <span className={styles.signedIn}>Signed in as {label}</span>
         </div>
+        {session.type === "org" && session.organization.role === "admin" && (
+          <Link to="/org-signup" className={styles.linkButton}>
+            Verification & documents
+          </Link>
+        )}
         <button type="button" className={styles.linkButton} onClick={logout}>
           Log out
         </button>
@@ -142,7 +148,9 @@ export function AuthPanel() {
       )}
 
       {accountKind === "org" && (
-        <span className={styles.orgNote}>Organization accounts are provisioned during onboarding — no self-signup yet.</span>
+        <span className={styles.orgNote}>
+          New organization? <Link to="/org-signup">Register your NGO or company</Link>
+        </span>
       )}
 
       <input

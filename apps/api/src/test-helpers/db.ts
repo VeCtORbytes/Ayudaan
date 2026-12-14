@@ -38,6 +38,8 @@ export async function setupTestDb(): Promise<TestDbContext> {
       await db.execute(
         sql.raw(`TRUNCATE TABLE
           "vouches",
+          "admin_actions",
+          "org_documents",
           "proof_of_use",
           "likes",
           "comments",

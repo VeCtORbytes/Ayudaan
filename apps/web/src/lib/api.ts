@@ -214,6 +214,75 @@ export async function loginOrg(
   return { kind: "success", token: body.token, organization: body.organization };
 }
 
+export interface RegisterOrgInput {
+  email: string;
+  password: string;
+  displayName?: string;
+  organizationName: string;
+  orgType: "ngo" | "company";
+  darpanId?: string;
+  reg12a80g?: string;
+}
+
+export async function registerOrg(
+  input: RegisterOrgInput
+): Promise<{ token: string; organization: AuthedOrganization }> {
+  const res = await fetch(`${API_URL}/org-register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(await parseErrorMessage(res, `POST /org-register failed: ${res.status}`));
+  return res.json();
+}
+
+export type OrgDocumentType = "darpan" | "12a" | "80g" | "csr1" | "other";
+
+export interface OrgDocument {
+  id: number;
+  organizationId: number;
+  docType: OrgDocumentType;
+  docNumber: string | null;
+  documentUrl: string;
+  documentHash: string;
+  status: "pending" | "approved" | "rejected";
+  reviewNote: string | null;
+  uploadedAt: string;
+}
+
+export async function uploadOrgDocument(
+  orgId: number,
+  docType: OrgDocumentType,
+  docNumber: string,
+  file: File
+): Promise<OrgDocument> {
+  const form = new FormData();
+  form.append("docType", docType);
+  if (docNumber) form.append("docNumber", docNumber);
+  form.append("file", file);
+  const res = await fetch(`${API_URL}/organizations/${orgId}/documents`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: form,
+  });
+  if (!res.ok) throw new Error(await parseErrorMessage(res, `Upload failed: ${res.status}`));
+  return res.json();
+}
+
+export interface OrgVerification {
+  reviewStatus: "pending" | "approved" | "rejected";
+  reviewNote: string | null;
+  verificationTier: VerificationTier;
+  documents: OrgDocument[];
+}
+
+// The logged-in organization's own review status and documents.
+export async function fetchOrgVerification(orgId: number): Promise<OrgVerification> {
+  const res = await fetch(`${API_URL}/organizations/${orgId}/verification`, { headers: authHeaders() });
+  if (!res.ok) throw new Error(await parseErrorMessage(res, `Loading verification failed: ${res.status}`));
+  return res.json();
+}
+
 // --- Public profiles -----------------------------------------------
 
 export interface PublicUserProfile {
@@ -311,7 +380,11 @@ export async function devLogin(email: string, password: string): Promise<{ token
   return res.json();
 }
 
-export async function fetchPendingOrganizations(devToken: string): Promise<PublicOrgProfile[]> {
+export interface PendingOrganization extends PublicOrgProfile {
+  documents: OrgDocument[];
+}
+
+export async function fetchPendingOrganizations(devToken: string): Promise<PendingOrganization[]> {
   const res = await fetch(`${API_URL}/organizations/pending`, {
     headers: { Authorization: `Bearer ${devToken}` },
   });
@@ -319,14 +392,34 @@ export async function fetchPendingOrganizations(devToken: string): Promise<Publi
   return res.json();
 }
 
-export async function verifyOrganization(
+export async function reviewOrganization(
   orgId: number,
+  decision: "approve" | "reject",
+  reason: string,
   devToken: string
-): Promise<{ id: number; verificationTier: VerificationTier }> {
-  const res = await fetch(`${API_URL}/organizations/${orgId}/verify`, {
+): Promise<{ id: number; reviewStatus: string; verificationTier: VerificationTier }> {
+  const res = await fetch(`${API_URL}/organizations/${orgId}/review`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${devToken}` },
+    headers: { Authorization: `Bearer ${devToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ decision, reason }),
   });
-  if (!res.ok) throw new Error(await parseErrorMessage(res, `POST verify org failed: ${res.status}`));
+  if (!res.ok) throw new Error(await parseErrorMessage(res, `Review failed: ${res.status}`));
+  return res.json();
+}
+
+export interface AdminAction {
+  id: number;
+  actorType: string;
+  actor: string;
+  action: string;
+  targetType: string;
+  targetId: number;
+  reason: string;
+  createdAt: string;
+}
+
+export async function fetchAdminActions(devToken: string): Promise<AdminAction[]> {
+  const res = await fetch(`${API_URL}/admin-actions`, { headers: { Authorization: `Bearer ${devToken}` } });
+  if (!res.ok) throw new Error(await parseErrorMessage(res, `GET /admin-actions failed: ${res.status}`));
   return res.json();
 }

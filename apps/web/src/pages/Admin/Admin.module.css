@@ -119,3 +119,31 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+.decision {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 220px;
+}
+
+.decisionButtons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.rejectButton {
+  background: none;
+  color: var(--color-stamp);
+  border: 1px solid var(--color-stamp);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rejectButton:disabled,
+.approveButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
