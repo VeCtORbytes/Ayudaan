@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { db } from "../client.js";
 import { ledgerEntries } from "../schema.js";
 import type {
@@ -37,6 +37,12 @@ function computeHash(payload: {
 export class DrizzleLedgerRepository implements ILedgerRepository {
   async append(entry: LedgerEntryInput): Promise<{ id: number; hash: string }> {
     return db.transaction(async (tx) => {
+      // One writer at a time: without this, two concurrent appends read the
+      // same "last" hash and fork the chain. Released at commit/rollback.
+      // ponytail: one global lock caps ledger writes at one-at-a-time; fine
+      // until donations/sec is in the hundreds.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(1)`);
+
       const [last] = await tx
         .select({ hash: ledgerEntries.hash })
         .from(ledgerEntries)

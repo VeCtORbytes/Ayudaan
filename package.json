@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "Ayudaan — transparent, verified need & donation platform (India-first, CSR/grant-focused)",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "workspaces": [
     "apps/*",
@@ -15,7 +15,11 @@
     "dev:api": "npm run dev --workspace=apps/api",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
     "db:generate": "npm run db:generate --workspace=apps/api",
     "db:migrate": "npm run db:migrate --workspace=apps/api"
+  },
+  "overrides": {
+    "ws": "8.23.2"
   }
 }

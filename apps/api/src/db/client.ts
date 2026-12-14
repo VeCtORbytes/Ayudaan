@@ -8,7 +8,7 @@ import * as schema from "./schema.js";
 // `ledger_entries` table. This client is one shared pool for the scaffold
 // stage — split into per-purpose roles (e.g. a narrower `ledgerWriterPool`)
 // before anything touches production.
-const pool = new Pool({
+export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
 });
 
