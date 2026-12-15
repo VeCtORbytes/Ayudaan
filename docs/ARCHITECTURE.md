@@ -242,6 +242,21 @@ a reason, through `routes/milestones.ts`, audit-logged via
 fill steps in order, computed from `posts.raisedAmount` by
 `milestoneRaised`.
 
+## Escrow — held until the step opens (BUILD-PLAN 2.5)
+
+When a payment is confirmed, `ContributionService.confirm` also calls
+`recordPendingPayouts` in the same transaction: the donation is split
+across the steps it fills (`allocateDonation`; overfunding goes to the
+last step) as `pending` rows in `payouts`. After the transaction,
+`PayoutService.settle(postId)` (run by the webhook path, by step
+approval, and by unfreezing) creates held transfers through the
+`PayoutProvider` from `providers.ts` (`MockPayoutProvider` until Razorpay
+Route keys exist) and releases every held payout whose step is no longer
+`locked`, unless the recipient's `payout_accounts` row is frozen. Each row
+is locked while worked on (`FOR UPDATE SKIP LOCKED`), so settling twice
+can't pay twice, and a failed provider call is retried on the next
+settle. Freeze/unfreeze live in `routes/payouts.ts`, audit-logged.
+
 ## Proof-of-Work — wired, not stubs
 
 Real file upload via multer (memory storage) → `IDocumentStorage` →

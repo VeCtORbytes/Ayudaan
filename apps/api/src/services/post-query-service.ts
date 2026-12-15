@@ -3,6 +3,7 @@ import type { PublicPost } from "@ayudaan/shared-types";
 import { db } from "../db/client.js";
 import { milestones, organizations, posts, users } from "../db/schema.js";
 import { milestoneRaised } from "./milestones.js";
+import { payoutTotalsByMilestone } from "./payout-service.js";
 
 // Completed ("closed") posts stay visible: a finished project with all its
 // proof is exactly what donors should be able to see.
@@ -63,6 +64,8 @@ export class PostQueryService {
       .from(milestones)
       .where(inArray(milestones.postId, list.map((p) => p.id)))
       .orderBy(asc(milestones.postId), asc(milestones.seq));
+    const escrow = await payoutTotalsByMilestone(steps.map((m) => m.id));
+    const rupees = (paise = 0) => (paise / 100).toFixed(2);
 
     return list.map((post) => {
       const own = steps.filter((m) => m.postId === post.id);
@@ -75,6 +78,8 @@ export class PostQueryService {
           title: m.title,
           amount: m.amount,
           raised: raised[i],
+          held: rupees(escrow.get(m.id)?.held),
+          released: rupees(escrow.get(m.id)?.released),
           status: m.status,
           reviewNote: m.reviewNote,
         })),

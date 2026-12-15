@@ -51,6 +51,10 @@ export const donationPurposeEnum = pgEnum("donation_purpose", ["donation", "like
 
 export const donationStatusEnum = pgEnum("donation_status", ["pending", "confirmed", "failed"]);
 
+// pending = waiting to be created at the payout provider; held = sitting
+// in escrow; released = paid out to the recipient.
+export const payoutStatusEnum = pgEnum("payout_status", ["pending", "held", "released"]);
+
 export const grantModeEnum = pgEnum("grant_mode", ["direct", "application"]);
 
 export const orgDocumentTypeEnum = pgEnum("org_document_type", ["darpan", "12a", "80g", "csr1", "other"]);
@@ -337,4 +341,42 @@ export const adminActions = pgTable("admin_actions", {
   targetId: integer("target_id").notNull(),
   reason: text("reason").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Where a post's author (an organization or an individual) receives money:
+// a "linked account" at the payout provider (Razorpay Route). Staff can
+// freeze it, which stops all releases to it until it's unfrozen.
+export const payoutAccounts = pgTable("payout_accounts", {
+  id: serial("id").primaryKey(),
+  organizationId: integer("organization_id")
+    .unique()
+    .references(() => organizations.id),
+  userId: integer("user_id")
+    .unique()
+    .references(() => users.id),
+  providerAccountId: varchar("provider_account_id", { length: 255 }).notNull().unique(),
+  frozen: boolean("frozen").notNull().default(false),
+  frozenReason: text("frozen_reason"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Escrow: each confirmed donation is split across the steps it fills
+// (one row per step), held, and released to the recipient once that step
+// is open. Step 1's money is released right away; later steps' money waits
+// for the previous step's proof to be approved.
+export const payouts = pgTable("payouts", {
+  id: serial("id").primaryKey(),
+  donationId: integer("donation_id")
+    .notNull()
+    .references(() => donations.id),
+  milestoneId: integer("milestone_id")
+    .notNull()
+    .references(() => milestones.id),
+  // Set when the transfer is created at the provider.
+  payoutAccountId: integer("payout_account_id").references(() => payoutAccounts.id),
+  amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+  status: payoutStatusEnum("status").notNull().default("pending"),
+  providerTransferId: varchar("provider_transfer_id", { length: 255 }).unique(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  releasedAt: timestamp("released_at"),
 });

@@ -4,10 +4,13 @@ import {
   devLogin,
   fetchAdminActions,
   fetchPendingMilestones,
+  fetchPayoutAccounts,
   fetchPendingOrganizations,
   reviewMilestone,
   reviewOrganization,
+  setPayoutFrozen,
   type AdminAction,
+  type PayoutAccount,
   type PendingMilestone,
   type PendingOrganization,
 } from "../../lib/api";
@@ -35,6 +38,9 @@ export function Admin() {
   const [pendingSteps, setPendingSteps] = useState<PendingMilestone[]>([]);
   const [stepReasons, setStepReasons] = useState<Record<number, string>>({});
   const [decidingStepId, setDecidingStepId] = useState<number | null>(null);
+  const [accounts, setAccounts] = useState<PayoutAccount[]>([]);
+  const [accountReasons, setAccountReasons] = useState<Record<number, string>>({});
+  const [busyAccountId, setBusyAccountId] = useState<number | null>(null);
   const [log, setLog] = useState<AdminAction[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reasons, setReasons] = useState<Record<number, string>>({});
@@ -42,13 +48,15 @@ export function Admin() {
 
   const load = useCallback(async (token: string) => {
     try {
-      const [orgs, steps, actions] = await Promise.all([
+      const [orgs, steps, payoutAccounts, actions] = await Promise.all([
         fetchPendingOrganizations(token),
         fetchPendingMilestones(token),
+        fetchPayoutAccounts(token),
         fetchAdminActions(token),
       ]);
       setPending(orgs);
       setPendingSteps(steps);
+      setAccounts(payoutAccounts);
       setLog(actions);
       setLoadError(null);
     } catch (err) {
@@ -100,6 +108,20 @@ export function Admin() {
       setLoadError(errorText(err));
     } finally {
       setDecidingStepId(null);
+    }
+  }
+
+  async function handleFreeze(account: PayoutAccount) {
+    if (!devToken) return;
+    setBusyAccountId(account.id);
+    try {
+      await setPayoutFrozen(account.id, !account.frozen, accountReasons[account.id] ?? "", devToken);
+      setAccountReasons({ ...accountReasons, [account.id]: "" });
+      await load(devToken);
+    } catch (err) {
+      setLoadError(errorText(err));
+    } finally {
+      setBusyAccountId(null);
     }
   }
 
@@ -292,6 +314,68 @@ export function Admin() {
                             Reject
                           </button>
                         </div>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+
+        <h2>Payout accounts</h2>
+        <p className={styles.note}>
+          Each step's money is held in escrow and released when the step opens. Freezing an account stops all
+          releases to it until it's unfrozen.
+        </p>
+        {accounts.length === 0 ? (
+          <p className={styles.empty}>No payout accounts yet. One is created when an organization is approved or first receives money.</p>
+        ) : (
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Recipient</th>
+                <th>Held</th>
+                <th>Released</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {accounts.map((account) => {
+                const reason = accountReasons[account.id] ?? "";
+                const busy = busyAccountId === account.id;
+                return (
+                  <tr key={account.id}>
+                    <td>{account.recipientName}</td>
+                    <td className="mono">₹{Number(account.held).toLocaleString("en-IN")}</td>
+                    <td className="mono">₹{Number(account.released).toLocaleString("en-IN")}</td>
+                    <td>
+                      {account.frozen ? (
+                        <>
+                          <strong>Frozen</strong>
+                          <div className={styles.note}>{account.frozenReason}</div>
+                        </>
+                      ) : (
+                        "Active"
+                      )}
+                    </td>
+                    <td>
+                      <div className={styles.decision}>
+                        <input
+                          className={styles.input}
+                          placeholder="Reason (required)"
+                          value={reason}
+                          onChange={(e) => setAccountReasons({ ...accountReasons, [account.id]: e.target.value })}
+                        />
+                        <button
+                          type="button"
+                          className={account.frozen ? styles.approveButton : styles.rejectButton}
+                          disabled={busy || !reason.trim()}
+                          onClick={() => handleFreeze(account)}
+                        >
+                          {account.frozen ? "Unfreeze" : "Freeze payouts"}
+                        </button>
                       </div>
                     </td>
                   </tr>

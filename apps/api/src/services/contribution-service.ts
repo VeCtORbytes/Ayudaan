@@ -4,6 +4,7 @@ import { comments, donations, likes, posts } from "../db/schema.js";
 import { HttpError } from "../http-error.js";
 import type { PaymentEvent } from "../interfaces/payment-provider.js";
 import { LedgerService } from "./ledger-service.js";
+import { recordPendingPayouts } from "./payout-service.js";
 import { PaymentService } from "./payment-service.js";
 
 // Funded posts still accept money (overfunding is allowed); flagged,
@@ -21,6 +22,7 @@ export interface StartedContribution {
 
 export interface ConfirmResult {
   donationId: number;
+  postId: number;
   status: "confirmed" | "failed";
   alreadyProcessed: boolean;
   ledgerEntryId: number | null;
@@ -97,7 +99,7 @@ export class ContributionService {
         alreadyProcessed: boolean,
         ledgerEntryId: number | null,
         commentId: number | null = null
-      ): ConfirmResult => ({ donationId: donation.id, status, alreadyProcessed, ledgerEntryId, commentId });
+      ): ConfirmResult => ({ donationId: donation.id, postId: donation.postId, status, alreadyProcessed, ledgerEntryId, commentId });
 
       if (donation.status !== "pending") {
         return result(donation.status, true, donation.ledgerEntryId);
@@ -131,14 +133,23 @@ export class ContributionService {
 
       // Add to the post's total and flip active -> funded in one statement.
       const newRaised = sql`${posts.raisedAmount} + ${donation.amount}`;
-      await tx
+      const [updated] = await tx
         .update(posts)
         .set({
           raisedAmount: newRaised,
           status: sql`CASE WHEN ${posts.status} = 'active' AND ${newRaised} >= ${posts.requestedAmount}
                            THEN 'funded'::post_status ELSE ${posts.status} END`,
         })
-        .where(eq(posts.id, donation.postId));
+        .where(eq(posts.id, donation.postId))
+        .returning({ raisedAmount: posts.raisedAmount });
+
+      // Escrow rows for this donation, split across the steps it fills.
+      // (The ledger lock above makes confirmations run one at a time, so
+      // "raised before" is exact.)
+      const raisedBefore = (
+        (Math.round(Number(updated.raisedAmount) * 100) - Math.round(Number(donation.amount) * 100)) / 100
+      ).toFixed(2);
+      await recordPendingPayouts(tx, donation, raisedBefore);
 
       let commentId: number | null = null;
       if (donation.purpose === "like" && donation.donorUserId) {

@@ -24,6 +24,8 @@ export interface PublicMilestone {
   title: string;
   amount: string;
   raised: string;
+  held: string; // received, waiting in escrow until this step opens
+  released: string; // paid out to the recipient
   status: MilestoneStatus;
   reviewNote: string | null; // why the proof was rejected, if it was
 }

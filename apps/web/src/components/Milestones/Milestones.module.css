@@ -73,3 +73,13 @@
 .approved .fill {
   background: var(--color-verified);
 }
+
+.escrow {
+  font-size: 12px;
+}
+.released {
+  color: var(--color-verified);
+}
+.held {
+  color: var(--color-marigold-deep);
+}

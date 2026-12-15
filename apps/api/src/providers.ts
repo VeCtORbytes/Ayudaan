@@ -1,6 +1,8 @@
 import type { IDocumentStorage } from "./interfaces/document-storage.js";
 import type { PaymentProvider } from "./interfaces/payment-provider.js";
+import type { PayoutProvider } from "./interfaces/payout-provider.js";
 import { MockPaymentProvider } from "./payments/mock-payment-provider.js";
+import { MockPayoutProvider } from "./payments/mock-payout-provider.js";
 import { LocalDiskStorage } from "./storage/local-disk-storage.js";
 
 /**
@@ -23,7 +25,7 @@ function pick<T>(name: string, keys: string[], real: (() => T) | null, mock: () 
   return mock();
 }
 
-// Real adapter: RazorpayProvider (BUILD-PLAN Stage 2, payments).
+// Real adapter: RazorpayProvider (BUILD-PLAN 6.1).
 export const paymentProvider: PaymentProvider = pick(
   "payments",
   ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET"],
@@ -31,7 +33,16 @@ export const paymentProvider: PaymentProvider = pick(
   () => new MockPaymentProvider()
 );
 
-// Real adapter: R2Storage (BUILD-PLAN 2.10, deploy).
+// Escrow and payouts. Real adapter: RazorpayRoutePayouts (BUILD-PLAN 6.2),
+// same keys as payments, with Route activated on the Razorpay account.
+export const payoutProvider: PayoutProvider = pick(
+  "payouts",
+  ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET"],
+  null,
+  () => new MockPayoutProvider()
+);
+
+// Real adapter: R2Storage (BUILD-PLAN 6.3).
 export const documentStorage: IDocumentStorage = pick(
   "file storage",
   ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET", "R2_PUBLIC_URL"],

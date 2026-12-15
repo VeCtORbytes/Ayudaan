@@ -2,6 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { Router } from "express";
 import multer from "multer";
 import { logAdminAction } from "../admin-actions.js";
+import { payoutService } from "./payouts.js";
 import { requireDevAuth, requireOrgAuth } from "../auth/middleware.js";
 import { db } from "../db/client.js";
 import { orgDocuments, organizations } from "../db/schema.js";
@@ -250,6 +251,12 @@ organizationsRouter.post("/organizations/:id/review", requireDevAuth, async (req
       .status(exists ? 409 : 404)
       .json({ message: exists ? "This organization isn't waiting for review." : "Organization not found." });
     return;
+  }
+  // An approved org gets its payout (linked) account, ready to receive money.
+  if (approve) {
+    await payoutService.ensureAccount({ organizationId }).catch((err) =>
+      console.error(`Creating the payout account for organization ${organizationId} failed; it will be retried on its first payout.`, err)
+    );
   }
   res.json(updated);
 });

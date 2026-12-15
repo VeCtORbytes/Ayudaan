@@ -235,16 +235,24 @@ only keys.
   doesn't; sending the same webhook twice creates one ledger entry.
 
 ### 2.5 Escrow and batched payouts, on the mock · L
-- [ ] Add a `PayoutProvider` interface: `createLinkedAccount(org)`,
-  `holdTransfer(donation)`, `releaseTransfers(milestone)`, `freeze(org)`.
-  Add `MockPayoutProvider`, which records everything in a `payouts` table.
-  Register it in `providers.ts` (Razorpay keys, real adapter in 6.2).
-- [ ] An approved org gets a linked account (mock: an ID in the database).
-- [ ] Each confirmed donation becomes a transfer **on hold**. Approving a
-  milestone's proof releases that milestone's transfers and writes a
-  `payout` ledger entry.
-- [ ] Staff can **freeze** an org's payouts, with a reason that is
-  audit-logged.
+Each step's money is held in escrow and released to the recipient when
+that step opens: step 1's straight away, later steps' once the step before
+is approved.
+- [x] Add a `PayoutProvider` interface: `createLinkedAccount()`,
+  `holdTransfer()`, `releaseTransfer()` (modelled on Razorpay Route). Freezing
+  is Ayudaan's own rule (don't release), so it isn't a provider method.
+  `MockPayoutProvider` returns fake IDs; the app records everything in its
+  `payouts` and `payout_accounts` tables. Registered in `providers.ts`
+  (Razorpay keys, real adapter in 6.2).
+- [x] An approved org gets a linked account (mock: an ID in the database).
+  Individuals who post get one on their first payout.
+- [x] Each confirmed donation is split across the steps it fills and held.
+  Approving a step's proof opens the next step and releases the money held
+  for it. Moving to the `payout` ledger entry is part of 2.6, which adds
+  ledger entry kinds; without them a payout would show up in the ledger
+  as a donation.
+- [x] Staff can **freeze** a payout account, and unfreeze it, with a reason
+  that is audit-logged. Unfreezing releases everything that came due.
 - **Done when:** on the mock, money for milestone 2 shows as "held" until
   milestone 1's proof is approved, and then as "released".
 
@@ -261,7 +269,7 @@ donations.
 - [ ] Nothing is live yet, so reset the development database instead of
   writing compatibility code for old hashes.
 - [ ] A proof approval writes `proof_approved` with the document hash in
-  its payload.
+  its payload, and each escrow release (2.5) writes a `payout` entry.
 - **Done when:** a post's ledger shows donations, approvals, milestone
   openings and payouts in one unbroken chain, and a test recomputes every
   hash.
@@ -471,6 +479,9 @@ and the existing tests keep running against the mocks.
 ### 6.2 Razorpay Route escrow · M
 - [ ] `RazorpayRoutePayouts` implementing `PayoutProvider`: linked accounts,
   transfers on hold, releasing holds.
+- [ ] Real linked accounts need the recipient's bank details and KYC:
+  collect them during NGO onboarding (2.1's sign-up), since they can't be
+  created on the fly like the mock does.
 - **Done when:** in Razorpay test mode, a transfer stays on hold until the
   milestone is approved. (Route may need to be enabled on the account by
   Razorpay first.)

@@ -10,6 +10,7 @@ import { paymentProvider } from "../providers.js";
 import { ContributionService } from "../services/contribution-service.js";
 import { LedgerService } from "../services/ledger-service.js";
 import { PaymentService } from "../services/payment-service.js";
+import { settleQuietly } from "./payouts.js";
 
 // One shared ContributionService for every route that takes money
 // (donate, like, comment) and for the webhook that confirms payments.
@@ -18,10 +19,17 @@ export const contributionService = new ContributionService(
   new LedgerService(new DrizzleLedgerRepository())
 );
 
-/** Verifies a webhook and applies it. The single path every payment result takes. */
+/**
+ * Verifies a webhook and applies it. The single path every payment result
+ * takes. A confirmed payment's money then goes into escrow (and step 1's
+ * is released straight away); that also runs for repeated webhooks, so a
+ * settlement that failed earlier gets retried.
+ */
 async function handleWebhook(rawBody: string, signature: string | undefined) {
   const event = contributionService.paymentService.readWebhook(rawBody, signature);
-  return event ? contributionService.confirm(event) : null;
+  const result = event ? await contributionService.confirm(event) : null;
+  if (result?.status === "confirmed") await settleQuietly(result.postId);
+  return result;
 }
 
 /**

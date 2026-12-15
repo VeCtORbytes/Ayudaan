@@ -10,6 +10,7 @@ import { interactionsRouter } from "./interactions.js";
 import { adminActionsRouter } from "../admin-actions.js";
 import { milestonesRouter } from "./milestones.js";
 import { paymentsRouter } from "./payments.js";
+import { payoutsRouter } from "./payouts.js";
 
 export const rootRouter = Router();
 
@@ -23,6 +24,7 @@ rootRouter.use(interactionsRouter);
 rootRouter.use(adminActionsRouter);
 rootRouter.use(milestonesRouter);
 rootRouter.use(paymentsRouter);
+rootRouter.use(payoutsRouter);
 
 // Isolated on purpose (spec section 9/13) — comment out or remove this one
 // line to strip dev-only auth from a production or public build entirely.

@@ -461,6 +461,31 @@ export async function reviewMilestone(
   return res.json();
 }
 
+export interface PayoutAccount {
+  id: number;
+  recipientName: string;
+  frozen: boolean;
+  frozenReason: string | null;
+  held: string;
+  released: string;
+}
+
+export async function fetchPayoutAccounts(devToken: string): Promise<PayoutAccount[]> {
+  const res = await fetch(`${API_URL}/payout-accounts`, { headers: { Authorization: `Bearer ${devToken}` } });
+  if (!res.ok) throw new Error(await parseErrorMessage(res, `GET /payout-accounts failed: ${res.status}`));
+  return res.json();
+}
+
+export async function setPayoutFrozen(accountId: number, freeze: boolean, reason: string, devToken: string) {
+  const res = await fetch(`${API_URL}/payout-accounts/${accountId}/${freeze ? "freeze" : "unfreeze"}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${devToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ reason }),
+  });
+  if (!res.ok) throw new Error(await parseErrorMessage(res, `Updating payouts failed: ${res.status}`));
+  return res.json();
+}
+
 export interface AdminAction {
   id: number;
   actorType: string;

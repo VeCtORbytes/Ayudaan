@@ -14,7 +14,8 @@ const rupees = (amount: string) => `₹${Number(amount).toLocaleString("en-IN")}
 /**
  * A post's steps, in order, with how much each has raised and where it is.
  * Donations fill the steps in order; each step's proof must be approved
- * before the next one opens.
+ * before the next one opens. Each step's money is held in escrow and
+ * released to the recipient when that step opens.
  */
 export function Milestones({ milestones }: { milestones: PublicMilestone[] }) {
   if (milestones.length === 0) return null;
@@ -37,6 +38,17 @@ export function Milestones({ milestones }: { milestones: PublicMilestone[] }) {
             <span className={`${styles.amounts} mono`}>
               {rupees(m.raised)} of {rupees(m.amount)}
             </span>
+            {(Number(m.held) > 0 || Number(m.released) > 0) && (
+              <span className={styles.escrow}>
+                {Number(m.released) > 0 && <span className={styles.released}>{rupees(m.released)} released to the recipient</span>}
+                {Number(m.released) > 0 && Number(m.held) > 0 && " · "}
+                {Number(m.held) > 0 && (
+                  <span className={styles.held}>
+                    {rupees(m.held)} held in escrow{m.status === "locked" ? " until the step before is proven" : ""}
+                  </span>
+                )}
+              </span>
+            )}
             {m.status === "rejected" && m.reviewNote && (
               <span className={styles.note}>Reason: {m.reviewNote}</span>
             )}

@@ -4,6 +4,7 @@ import { logAdminAction } from "../admin-actions.js";
 import { requireDevAuth } from "../auth/middleware.js";
 import { db } from "../db/client.js";
 import { milestones, organizations, posts, proofOfUse, users } from "../db/schema.js";
+import { settleQuietly } from "./payouts.js";
 
 export const milestonesRouter = Router();
 
@@ -126,7 +127,7 @@ milestonesRouter.post("/milestones/:id/review", requireDevAuth, async (req, res)
       targetId: milestoneId,
       reason: why,
     });
-    return { id: step.id, status: step.status, nextMilestoneId, postCompleted };
+    return { id: step.id, postId: step.postId, status: step.status, nextMilestoneId, postCompleted };
   });
 
   if (!result) {
@@ -136,5 +137,7 @@ milestonesRouter.post("/milestones/:id/review", requireDevAuth, async (req, res)
       .json({ message: exists ? "This step isn't waiting for proof review." : "Milestone not found." });
     return;
   }
+  // The next step is open now: release the money held for it.
+  if (approve) await settleQuietly(result.postId);
   res.json(result);
 });
