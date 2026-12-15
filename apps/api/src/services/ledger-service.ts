@@ -1,3 +1,4 @@
+import type { DbExecutor } from "../db/client.js";
 import type {
   ILedgerRepository,
   LedgerEntryInput,
@@ -9,8 +10,8 @@ import type {
 export class LedgerService {
   constructor(private readonly repo: ILedgerRepository) {}
 
-  async recordDonation(entry: LedgerEntryInput) {
-    return this.repo.append(entry);
+  async recordDonation(entry: LedgerEntryInput, tx?: DbExecutor) {
+    return this.repo.append(entry, tx);
   }
 
   async getPublicHistory(postId: number) {

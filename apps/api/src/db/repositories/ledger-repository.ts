@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { desc, eq, sql } from "drizzle-orm";
-import { db } from "../client.js";
+import { db, type DbExecutor } from "../client.js";
 import { ledgerEntries } from "../schema.js";
 import type {
   ILedgerRepository,
@@ -35,8 +35,10 @@ function computeHash(payload: {
  * isolation.
  */
 export class DrizzleLedgerRepository implements ILedgerRepository {
-  async append(entry: LedgerEntryInput): Promise<{ id: number; hash: string }> {
-    return db.transaction(async (tx) => {
+  async append(entry: LedgerEntryInput, executor: DbExecutor = db): Promise<{ id: number; hash: string }> {
+    // Inside a caller's transaction, append as part of it (the lock below
+    // is then held until that transaction ends); otherwise use our own.
+    const run = async (tx: DbExecutor) => {
       // One writer at a time: without this, two concurrent appends read the
       // same "last" hash and fork the chain. Released at commit/rollback.
       // ponytail: one global lock caps ledger writes at one-at-a-time; fine
@@ -65,7 +67,8 @@ export class DrizzleLedgerRepository implements ILedgerRepository {
         .returning({ id: ledgerEntries.id, hash: ledgerEntries.hash });
 
       return { id: inserted.id, hash: inserted.hash };
-    });
+    };
+    return executor === db ? db.transaction(run) : run(executor);
   }
 
   async getChainForPost(postId: number): Promise<LedgerEntryRecord[]> {

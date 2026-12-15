@@ -13,3 +13,7 @@ export const pool = new Pool({
 });
 
 export const db = drizzle(pool, { schema });
+
+// The database, or a transaction inside it: functions that take one can
+// run on their own or as part of a caller's transaction.
+export type DbExecutor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];

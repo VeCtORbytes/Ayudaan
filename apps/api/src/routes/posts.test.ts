@@ -22,6 +22,19 @@ describe("POST /posts/:id/donate", () => {
       signal: AbortSignal.timeout(3000), // a hanging request fails the test
     });
 
+  // Donate, then press Pay in the simulated checkout.
+  async function donateAndPay(postId: number, amountInPaise: number) {
+    const res = await donate(postId, JSON.stringify({ amountInPaise }));
+    assert.equal(res.status, 201);
+    const { checkout } = (await res.json()) as { checkout: { orderId: string } };
+    const paid = await fetch(`${baseUrl}/payments/mock/complete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orderId: checkout.orderId, outcome: "paid" }),
+    });
+    assert.equal(paid.status, 200);
+  }
+
   before(async () => {
     testDb = await setupTestDb();
     await new Promise<void>((resolve) => {
@@ -64,12 +77,12 @@ describe("POST /posts/:id/donate", () => {
       .values({ title: "t", description: "d", requestedAmount: "100.00" })
       .returning();
 
-    assert.equal((await donate(post.id, JSON.stringify({ amountInPaise: 6000 }))).status, 201);
+    await donateAndPay(post.id, 6000);
     let [row] = await db.select().from(posts).where(eq(posts.id, post.id));
     assert.equal(row.status, "active");
     assert.equal(row.raisedAmount, "60.00");
 
-    assert.equal((await donate(post.id, JSON.stringify({ amountInPaise: 4000 }))).status, 201);
+    await donateAndPay(post.id, 4000);
     [row] = await db.select().from(posts).where(eq(posts.id, post.id));
     assert.equal(row.status, "funded");
     assert.equal(row.raisedAmount, "100.00");

@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import type { LikeStatus, ProofEntry, PublicLedgerEntry, PublicPost } from "@ayudaan/shared-types";
 import {
+  completeMockPayment,
   donate,
   fetchComments,
   fetchLedger,
@@ -51,9 +52,12 @@ export function usePostInteractions(reload: () => Promise<void>) {
       recentDonations: ledgerByPost[post.id] ?? [],
       proofEntries: proofByPost[post.id] ?? [],
       likeStatus: likeByPost[post.id],
-      onDonate: async (amountInRupees: number) => {
-        await donate(post.id, amountInRupees * 100);
+      // Starts the payment; the card opens the checkout it returns.
+      onDonate: async (amountInRupees: number) => (await donate(post.id, Math.round(amountInRupees * 100))).checkout,
+      onCompletePayment: async (orderId: string, outcome: "paid" | "failed") => {
+        const { status } = await completeMockPayment(orderId, outcome);
         await reload();
+        return status;
       },
       onUploadProof: async (file: File) => {
         await uploadProof(post.id, file);

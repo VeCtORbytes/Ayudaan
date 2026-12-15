@@ -3,25 +3,35 @@ import { Router } from "express";
 import { attachIndividualIfPresent, requireIndividualAuth } from "../auth/middleware.js";
 import { db } from "../db/client.js";
 import { comments, likes, users } from "../db/schema.js";
-import { DrizzleLedgerRepository } from "../db/repositories/ledger-repository.js";
-import { paymentProvider } from "../providers.js";
-import { ContributionService } from "../services/contribution-service.js";
-import { LedgerService } from "../services/ledger-service.js";
-import { PaymentService } from "../services/payment-service.js";
+import type { ContributionPurpose } from "../services/contribution-service.js";
+import { completeMockPayment, contributionService } from "./payments.js";
 
 export const interactionsRouter = Router();
 
-// Same pattern as posts.ts: this module builds its own services, but the
-// payment provider itself comes from providers.ts.
-const contributionService = new ContributionService(
-  new PaymentService(paymentProvider),
-  new LedgerService(new DrizzleLedgerRepository())
-);
+/**
+ * Starts the ₹1 payment behind a like or comment. With mocked payments it
+ * is confirmed straight away (through the same signed-webhook path a real
+ * payment takes), so there's no checkout dialog for ₹1. With a real
+ * provider, the web app gets a checkout to open instead (BUILD-PLAN 6.1),
+ * and the like/comment appears once the webhook confirms it.
+ */
+async function payInteraction(postId: number, userId: number, purpose: ContributionPurpose, commentBody?: string) {
+  const started = await contributionService.start({
+    postId,
+    donorUserId: userId,
+    amountInPaise: INTERACTION_FEE_PAISE,
+    purpose,
+    commentBody,
+  });
+  if (contributionService.paymentService.checkout !== "mock") {
+    return { confirmed: null, checkout: { provider: contributionService.paymentService.checkout, orderId: started.orderId, amountInPaise: started.amountInPaise } };
+  }
+  return { confirmed: await completeMockPayment(started.orderId, "paid"), checkout: null };
+}
 
 // ₹1 — spec section 4.3's "pay to interact" gate, made real. Every like
-// and comment is a genuine ContributionService.contribute() call: a
-// mocked charge, a real ledger entry, and a real bump to the post's
-// raisedAmount — not a cosmetic label next to a free button.
+// and comment is a real payment through ContributionService: a ledger
+// entry and a bump to the post's raisedAmount, not a cosmetic label.
 const INTERACTION_FEE_PAISE = 100;
 
 interactionsRouter.get("/posts/:id/likes", attachIndividualIfPresent, async (req, res) => {
@@ -58,10 +68,12 @@ interactionsRouter.post("/posts/:id/like", requireIndividualAuth, async (req, re
     return;
   }
 
-  const contribution = await contributionService.contribute(postId, req.user!.userId, INTERACTION_FEE_PAISE);
-  await db.insert(likes).values({ postId, userId: req.user!.userId, ledgerEntryId: contribution.ledgerEntryId });
-
-  res.status(201).json({ liked: true, alreadyLiked: false });
+  const { confirmed, checkout } = await payInteraction(postId, req.user!.userId, "like");
+  if (checkout) {
+    res.status(202).json({ liked: false, alreadyLiked: false, checkout });
+    return;
+  }
+  res.status(201).json({ liked: confirmed?.status === "confirmed", alreadyLiked: false });
 });
 
 interactionsRouter.get("/posts/:id/comments", async (req, res) => {
@@ -113,12 +125,16 @@ interactionsRouter.post("/posts/:id/comments", requireIndividualAuth, async (req
     return;
   }
 
-  const contribution = await contributionService.contribute(postId, req.user!.userId, INTERACTION_FEE_PAISE);
-
-  const [comment] = await db
-    .insert(comments)
-    .values({ postId, userId: req.user!.userId, ledgerEntryId: contribution.ledgerEntryId, body: body.trim() })
-    .returning();
+  const { confirmed, checkout } = await payInteraction(postId, req.user!.userId, "comment", body.trim());
+  if (checkout) {
+    res.status(202).json({ checkout });
+    return;
+  }
+  if (!confirmed?.commentId) {
+    res.status(402).json({ message: "The ₹1 payment didn't go through, so the comment wasn't posted." });
+    return;
+  }
+  const [comment] = await db.select().from(comments).where(eq(comments.id, confirmed.commentId));
 
   res.status(201).json({
     id: comment.id,

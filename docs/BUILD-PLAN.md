@@ -209,25 +209,27 @@ Razorpay works in three steps: create an order, the donor pays in
 Razorpay's checkout, then Razorpay calls a webhook to confirm. Build exactly
 that flow now, with the mock standing in, so switching to Razorpay later is
 only keys.
-- [ ] Change `PaymentProvider` to `createOrder()`,
+- [x] Change `PaymentProvider` to `createOrder()`,
   `verifyWebhookSignature()`, `parseWebhook()` and `refund()`. Update
   `MockPaymentProvider` to match: it creates fake orders and signs its own
   fake webhooks.
-- [ ] Add a `donations` table: post, milestone, donor (optional), amount,
-  provider order ID, provider payment ID (unique), status (`pending`,
-  `confirmed`, `failed`).
-- [ ] `POST /posts/:id/donate` creates a `pending` donation and an order,
+- [x] Add a `donations` table: post, donor (optional), purpose (donation,
+  like, comment), amount, provider order ID, provider payment ID (unique),
+  status (`pending`, `confirmed`, `failed`). No milestone column: which
+  step a donation counts toward is worked out from the fill order (2.3).
+- [x] `POST /posts/:id/donate` creates a `pending` donation and an order,
   and returns what the web app needs to open checkout.
-- [ ] Web: when payments are mocked, open a **simulated checkout** dialog
-  with **Pay** and **Fail** buttons. With Razorpay keys set, open Razorpay
-  Checkout instead. The API tells the web app which one to use.
-- [ ] One webhook route, `POST /webhooks/payments`: read the raw body
+- [x] Web: when payments are mocked, open a **simulated checkout** dialog
+  with **Pay** and **Fail** buttons. The API tells the web app which
+  checkout to use (`checkout.provider`). Opening Razorpay's own Checkout
+  moved to 6.1, where it can be tested with Razorpay test keys.
+- [x] One webhook route, `POST /webhooks/payments`: read the raw body
   (`express.raw`), verify the signature, and on success confirm the
   donation. **Confirming writes the ledger entry and updates
   `raisedAmount` in one transaction** (this finishes the leftover from
   1.4). It is keyed on the payment ID, so a repeated webhook records
   nothing new.
-- [ ] Likes and comments (₹1) go through the same flow. In mock mode they
+- [x] Likes and comments (₹1) go through the same flow. In mock mode they
   can confirm immediately without the dialog.
 - **Done when:** Pay moves the progress bar and adds a ledger entry; Fail
   doesn't; sending the same webhook twice creates one ledger entry.
@@ -458,6 +460,10 @@ and the existing tests keep running against the mocks.
 - [ ] `RazorpayProvider`: orders, webhook signature check (needs
   `RAZORPAY_WEBHOOK_SECRET`), parsing `payment.captured` and
   `payment.failed`, refunds.
+- [ ] Web: when `checkout.provider` is `"razorpay"`, load Razorpay's
+  checkout script and open it with the order ID (needs
+  `RAZORPAY_KEY_ID` sent to the web app). Do the same for ₹1 likes and
+  comments, which today confirm instantly only in mock mode.
 - **Done when:** with Razorpay **test** keys, a test card payment confirms
   through the webhook (use a tunnel such as `cloudflared` so Razorpay can
   reach your laptop).

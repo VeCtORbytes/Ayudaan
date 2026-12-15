@@ -43,6 +43,7 @@ export async function setupTestDb(): Promise<TestDbContext> {
           "proof_of_use",
           "likes",
           "comments",
+          "donations",
           "ledger_entries",
           "grant_applications",
           "grants",

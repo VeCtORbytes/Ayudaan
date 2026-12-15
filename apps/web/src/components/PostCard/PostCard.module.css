@@ -223,3 +223,15 @@
   color: var(--color-stamp);
   text-decoration: none;
 }
+
+.paymentOk,
+.paymentFailed {
+  font-size: 13px;
+  margin: 0;
+}
+.paymentOk {
+  color: var(--color-verified);
+}
+.paymentFailed {
+  color: var(--color-stamp);
+}

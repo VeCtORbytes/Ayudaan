@@ -1,16 +1,32 @@
-import type { PaymentProvider } from "../interfaces/payment-provider.js";
+import { HttpError } from "../http-error.js";
+import type { PaymentEvent, PaymentProvider } from "../interfaces/payment-provider.js";
 
-// Single Responsibility (spec section 8): charge/refund/webhook handling
-// only. Does not decide whether a payout is *allowed* — that policy
-// question belongs to whichever service calls this one.
+// Single Responsibility (spec section 8): talking to the payment provider
+// (orders, webhooks, refunds) only. Does not decide whether a payment is
+// *allowed* or what it pays for — that belongs to ContributionService.
 export class PaymentService {
-  constructor(private readonly provider: PaymentProvider) {}
+  constructor(readonly provider: PaymentProvider) {}
 
-  async charge(amountInPaise: number, metadata: Record<string, unknown>) {
-    return this.provider.charge({ amountInPaise, currency: "INR", metadata });
+  get checkout() {
+    return this.provider.checkout;
   }
 
-  async refund(providerTransactionId: string) {
-    return this.provider.refund(providerTransactionId);
+  createOrder(amountInPaise: number, receipt: string) {
+    return this.provider.createOrder({ amountInPaise, receipt });
+  }
+
+  /**
+   * Checks a webhook's signature and reads it. Throws 400 if the signature
+   * is missing or wrong: nothing unsigned is ever acted on.
+   */
+  readWebhook(rawBody: string, signature: string | undefined): PaymentEvent | null {
+    if (!signature || !this.provider.verifyWebhookSignature(rawBody, signature)) {
+      throw new HttpError(400, "Invalid webhook signature.");
+    }
+    return this.provider.parseWebhook(rawBody);
+  }
+
+  refund(paymentId: string) {
+    return this.provider.refund(paymentId);
   }
 }

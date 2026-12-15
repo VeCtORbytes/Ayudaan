@@ -47,6 +47,10 @@ export const milestoneStatusEnum = pgEnum("milestone_status", [
   "rejected",
 ]);
 
+export const donationPurposeEnum = pgEnum("donation_purpose", ["donation", "like", "comment"]);
+
+export const donationStatusEnum = pgEnum("donation_status", ["pending", "confirmed", "failed"]);
+
 export const grantModeEnum = pgEnum("grant_mode", ["direct", "application"]);
 
 export const orgDocumentTypeEnum = pgEnum("org_document_type", ["darpan", "12a", "80g", "csr1", "other"]);
@@ -190,6 +194,29 @@ export const milestones = pgTable(
     onePerSeq: uniqueIndex("milestones_post_seq_unique").on(table.postId, table.seq),
   })
 );
+
+// Every payment someone starts: a donation, or the ₹1 behind a like or a
+// comment. It is "pending" until the payment provider's webhook says the
+// payment went through (confirmed, with its ledger entry) or didn't
+// (failed). Only confirmed payments count anywhere.
+export const donations = pgTable("donations", {
+  id: serial("id").primaryKey(),
+  postId: integer("post_id")
+    .notNull()
+    .references(() => posts.id),
+  donorUserId: integer("donor_user_id").references(() => users.id), // null = anonymous
+  purpose: donationPurposeEnum("purpose").notNull().default("donation"),
+  amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+  // The comment to publish once a comment's ₹1 is paid.
+  commentBody: text("comment_body"),
+  providerOrderId: varchar("provider_order_id", { length: 255 }).notNull().unique(),
+  // Set by the webhook; unique, so the same payment can't be recorded twice.
+  providerPaymentId: varchar("provider_payment_id", { length: 255 }).unique(),
+  status: donationStatusEnum("status").notNull().default("pending"),
+  ledgerEntryId: integer("ledger_entry_id").references(() => ledgerEntries.id),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  confirmedAt: timestamp("confirmed_at"),
+});
 
 export const proofOfUse = pgTable("proof_of_use", {
   id: serial("id").primaryKey(),

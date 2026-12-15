@@ -3,6 +3,7 @@ import express, { type ErrorRequestHandler } from "express";
 import path from "node:path";
 import { HttpError } from "./http-error.js";
 import { rootRouter } from "./routes/index.js";
+import { paymentWebhookHandler } from "./routes/payments.js";
 
 // Postgres error codes that mean "bad input", not "server broke".
 const PG_CLIENT_ERRORS: Record<string, number> = {
@@ -39,6 +40,8 @@ const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
 export function createApp() {
   const app = express();
   app.use(cors({ origin: process.env.WEB_ORIGIN ?? "http://localhost:5173" }));
+  // Before express.json(): the webhook's signature covers the raw bytes.
+  app.post("/webhooks/payments", express.raw({ type: "*/*", limit: "1mb" }), paymentWebhookHandler);
   app.use(express.json());
   // LocalDiskStorage (spec section 8) writes here; served as-is for local
   // dev. A real deployment serves proof documents from S3/R2 directly and

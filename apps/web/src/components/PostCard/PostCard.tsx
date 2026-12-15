@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { Heart, MessageCircle, Share2 } from "lucide-react";
 import type { LikeStatus, PostComment, ProofEntry, PublicLedgerEntry, PublicPost } from "@ayudaan/shared-types";
 import { useAuth } from "../../context/AuthContext";
+import type { Checkout } from "../../lib/api";
 import { Avatar } from "../Avatar/Avatar";
 import { CommentSection } from "../CommentSection/CommentSection";
 import { Milestones } from "../Milestones/Milestones";
 import { ProofOfWork } from "../ProofOfWork/ProofOfWork";
+import { SimulatedCheckout } from "../SimulatedCheckout/SimulatedCheckout";
 import { VerifiedStamp } from "../VerifiedStamp/VerifiedStamp";
 import styles from "./PostCard.module.css";
 
@@ -14,7 +16,8 @@ interface PostCardProps {
   recentDonations?: PublicLedgerEntry[];
   proofEntries?: ProofEntry[];
   likeStatus?: LikeStatus;
-  onDonate?: (amountInRupees: number) => Promise<void> | void;
+  onDonate?: (amountInRupees: number) => Promise<Checkout>;
+  onCompletePayment?: (orderId: string, outcome: "paid" | "failed") => Promise<"confirmed" | "failed" | null>;
   onUploadProof?: (file: File) => Promise<void> | void;
   onVerifyProof?: (proofId: number) => Promise<void> | void;
   onFlag?: () => Promise<void> | void;
@@ -40,6 +43,7 @@ export function PostCard({
   proofEntries = [],
   likeStatus,
   onDonate,
+  onCompletePayment,
   onUploadProof,
   onVerifyProof,
   onFlag,
@@ -50,6 +54,8 @@ export function PostCard({
   const { session, isAuthenticated } = useAuth();
   const [amount, setAmount] = useState(100);
   const [submitting, setSubmitting] = useState(false);
+  const [checkout, setCheckout] = useState<Checkout | null>(null);
+  const [paymentMessage, setPaymentMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [uploadingProof, setUploadingProof] = useState(false);
   const [flagged, setFlagged] = useState(false);
   const [liking, setLiking] = useState(false);
@@ -184,8 +190,13 @@ export function PostCard({
           onClick={async () => {
             if (!onDonate) return;
             setSubmitting(true);
+            setPaymentMessage(null);
             try {
-              await onDonate(amount);
+              const started = await onDonate(amount);
+              if (started.provider === "mock") setCheckout(started);
+              else setPaymentMessage({ ok: false, text: "Online payments aren't switched on yet." });
+            } catch (err) {
+              setPaymentMessage({ ok: false, text: err instanceof Error ? err.message : String(err) });
             } finally {
               setSubmitting(false);
             }
@@ -194,6 +205,34 @@ export function PostCard({
           {submitting ? "Processing…" : "Donate Now"}
         </button>
       </div>
+      )}
+
+      {paymentMessage && (
+        <p className={paymentMessage.ok ? styles.paymentOk : styles.paymentFailed} role="status">
+          {paymentMessage.text}
+        </p>
+      )}
+
+      {checkout && onCompletePayment && (
+        <SimulatedCheckout
+          postTitle={post.title}
+          amountInPaise={checkout.amountInPaise}
+          onClose={() => setCheckout(null)}
+          onPay={async () => {
+            const status = await onCompletePayment(checkout.orderId, "paid");
+            setCheckout(null);
+            setPaymentMessage(
+              status === "confirmed"
+                ? { ok: true, text: `Thank you! Your ₹${(checkout.amountInPaise / 100).toLocaleString("en-IN")} donation is recorded in the public ledger.` }
+                : { ok: false, text: "The payment didn't go through. Nothing was recorded." }
+            );
+          }}
+          onFail={async () => {
+            await onCompletePayment(checkout.orderId, "failed");
+            setCheckout(null);
+            setPaymentMessage({ ok: false, text: "Payment failed. Nothing was charged or recorded." });
+          }}
+        />
       )}
 
       {(proofEntries.length > 0 || canUploadProof) && (

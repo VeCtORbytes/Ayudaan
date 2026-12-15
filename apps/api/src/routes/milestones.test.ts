@@ -111,7 +111,9 @@ describe("milestones: create, prove, review", () => {
   it("donations fill steps in order", async () => {
     const token = await orgToken("a@ngo.org");
     const { id } = (await (await createPost(token)).json()) as { id: number };
-    await call("POST", `/posts/${id}/donate`, null, { amountInPaise: 4_500_000 }); // ₹45,000
+    const donated = await call("POST", `/posts/${id}/donate`, null, { amountInPaise: 4_500_000 }); // ₹45,000
+    const { checkout } = (await donated.json()) as { checkout: { orderId: string } };
+    await call("POST", "/payments/mock/complete", null, { orderId: checkout.orderId, outcome: "paid" });
     assert.deepEqual((await getPost(id)).milestones.map((m) => m.raised), ["30000.00", "15000.00", "0.00"]);
   });
 

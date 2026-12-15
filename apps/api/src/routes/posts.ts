@@ -5,11 +5,9 @@ import { attachIndividualIfPresent, requireAnyAuth } from "../auth/middleware.js
 import { db } from "../db/client.js";
 import { posts, users } from "../db/schema.js";
 import { DrizzleLedgerRepository } from "../db/repositories/ledger-repository.js";
-import { paymentProvider } from "../providers.js";
-import { ContributionService } from "../services/contribution-service.js";
 import { LedgerService } from "../services/ledger-service.js";
-import { PaymentService } from "../services/payment-service.js";
 import { PostQueryService } from "../services/post-query-service.js";
+import { contributionService } from "./payments.js";
 import { createPostWithMilestones, parseMilestones } from "../services/milestones.js";
 
 export const postsRouter = Router();
@@ -19,8 +17,6 @@ export const postsRouter = Router();
 // providers.ts from the keys in .env, not here.
 const postQueryService = new PostQueryService();
 const ledgerService = new LedgerService(new DrizzleLedgerRepository());
-const paymentService = new PaymentService(paymentProvider);
-const contributionService = new ContributionService(paymentService, ledgerService);
 
 postsRouter.get("/posts", async (_req, res) => {
   const list = await postQueryService.listActive();
@@ -100,27 +96,31 @@ postsRouter.get("/posts/:id/ledger", async (req, res) => {
   res.json(publicEntries);
 });
 
-// attachIndividualIfPresent: donating doesn't require a login, but if a
-// valid Default Login token IS present, the donation is attributed to
-// that user instead of staying anonymous.
-//
-// NOTE (spec section 9): MockPaymentProvider always succeeds so this
-// path is demoable locally without real Razorpay keys. A real
-// PaymentProvider should be confirmed via a signature-verified,
-// idempotent webhook rather than trusting this response directly.
+// Starts a donation: creates a pending donation and a payment order, and
+// tells the web app which checkout to open. Nothing is recorded until the
+// payment provider's signed webhook confirms the payment
+// (routes/payments.ts). Donating doesn't require a login, but a valid
+// Default Login token attributes the donation to that user.
 postsRouter.post("/posts/:id/donate", attachIndividualIfPresent, async (req, res) => {
   const postId = Number(req.params.id);
   const { amountInPaise } = req.body ?? {};
-
   if (!Number.isInteger(postId)) {
     res.status(400).json({ message: "Invalid post id." });
     return;
   }
-  if (typeof amountInPaise !== "number" || amountInPaise <= 0) {
-    res.status(400).json({ message: "amountInPaise must be a positive number." });
-    return;
-  }
 
-  const contribution = await contributionService.contribute(postId, req.user?.userId ?? null, amountInPaise);
-  res.status(201).json({ ledgerEntryId: contribution.ledgerEntryId, hash: contribution.hash });
+  const started = await contributionService.start({
+    postId,
+    donorUserId: req.user?.userId ?? null,
+    amountInPaise,
+    purpose: "donation",
+  });
+  res.status(201).json({
+    donationId: started.donationId,
+    checkout: {
+      provider: contributionService.paymentService.checkout,
+      orderId: started.orderId,
+      amountInPaise: started.amountInPaise,
+    },
+  });
 });

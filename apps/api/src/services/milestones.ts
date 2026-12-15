@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { db } from "../db/client.js";
+import { db, type DbExecutor } from "../db/client.js";
 import { milestones, posts } from "../db/schema.js";
 import { HttpError } from "../http-error.js";
 
@@ -69,8 +69,6 @@ export function milestoneRaised(raisedAmount: string, steps: Array<{ amount: str
   });
 }
 
-type Executor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
-
 /**
  * Creates a post and its steps together: step 1 starts open, the rest
  * locked. requestedAmount is the steps' total.
@@ -99,7 +97,7 @@ export async function createPostWithMilestones(
 }
 
 /** The step currently in progress for a post, or null if every step is approved. */
-export async function currentMilestone(postId: number, tx: Executor = db) {
+export async function currentMilestone(postId: number, tx: DbExecutor = db) {
   const [step] = await tx
     .select()
     .from(milestones)

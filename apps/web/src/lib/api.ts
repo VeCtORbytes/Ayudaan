@@ -39,16 +39,36 @@ export async function fetchLedger(postId: number): Promise<PublicLedgerEntry[]> 
   return res.json();
 }
 
-export async function donate(
-  postId: number,
-  amountInPaise: number
-): Promise<{ ledgerEntryId: number; hash: string }> {
+export interface Checkout {
+  // "mock" = open the simulated checkout; "razorpay" = Razorpay's (BUILD-PLAN 6.1).
+  provider: "mock" | "razorpay";
+  orderId: string;
+  amountInPaise: number;
+}
+
+// Starts a donation. Nothing is recorded until the payment is completed in
+// the checkout this returns.
+export async function donate(postId: number, amountInPaise: number): Promise<{ donationId: number; checkout: Checkout }> {
   const res = await fetch(`${API_URL}/posts/${postId}/donate`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
     body: JSON.stringify({ amountInPaise }),
   });
   if (!res.ok) throw new Error(await parseErrorMessage(res, `POST /posts/${postId}/donate failed: ${res.status}`));
+  return res.json();
+}
+
+// The simulated checkout's Pay / Fail buttons (only while payments are mocked).
+export async function completeMockPayment(
+  orderId: string,
+  outcome: "paid" | "failed"
+): Promise<{ status: "confirmed" | "failed" | null }> {
+  const res = await fetch(`${API_URL}/payments/mock/complete`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ orderId, outcome }),
+  });
+  if (!res.ok) throw new Error(await parseErrorMessage(res, `Payment failed: ${res.status}`));
   return res.json();
 }
 

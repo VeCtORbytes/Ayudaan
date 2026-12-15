@@ -1,3 +1,5 @@
+import type { DbExecutor } from "../db/client.js";
+
 export interface LedgerEntryInput {
   postId: number;
   donorUserId: number | null;
@@ -18,6 +20,9 @@ export interface LedgerEntryRecord {
 // spec section 8 — Dependency Inversion: LedgerService depends on this,
 // not on Drizzle/Postgres directly.
 export interface ILedgerRepository {
-  append(entry: LedgerEntryInput): Promise<{ id: number; hash: string }>;
+  // Pass `tx` to make the append part of the caller's database
+  // transaction, so it is saved together with the caller's other writes
+  // or not at all.
+  append(entry: LedgerEntryInput, tx?: DbExecutor): Promise<{ id: number; hash: string }>;
   getChainForPost(postId: number): Promise<LedgerEntryRecord[]>;
 }

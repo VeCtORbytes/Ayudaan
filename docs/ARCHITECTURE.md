@@ -38,7 +38,7 @@ graph LR
   subgraph Services["Services (Single Responsibility)"]
     svc_ledger["LedgerService"]
     svc_payment["PaymentService"]
-    svc_contribution["ContributionService<br/>(charge+ledger+raisedAmount, shared by donate/like/comment)"]
+    svc_contribution["ContributionService<br/>(start: order + pending donation;<br/>confirm: ledger + raisedAmount, one transaction)"]
     svc_postquery["PostQueryService"]
     svc_verification["VerificationService — unused by any route"]
     svc_grant["GrantService — unused by any route"]
@@ -316,10 +316,10 @@ spec describes it. `PostCard`'s footer became a real action row (like /
 comment / share icons via `lucide-react`), not a caption next to a
 "Report" link.
 
-**Made real, not just restyled:** every like and every comment is now a
-genuine `ContributionService.contribute()` call — the exact same
-charge → ledger → `raisedAmount` → funded-check pipeline a donation
-uses, per spec section 4.3's "every interaction is itself a
+**Made real, not just restyled:** every like and every comment is a
+real ₹1 payment through `ContributionService` — the same
+order → webhook → ledger → `raisedAmount` pipeline a donation uses
+(see "Payments" below), per spec section 4.3's "every interaction is itself a
 micro-donation." `ContributionService` was extracted from the donate
 route specifically so likes and comments could reuse it instead of
 duplicating that pipeline a third time. Verified end-to-end: a donate +
@@ -341,10 +341,20 @@ because `Home`, `IndividualProfile`, and `OrgProfile` all render the same
 
 ## Backend routes (`apps/api`) — wired, not stubs
 
-`POST /posts/:id/donate` → `PaymentService.charge` (via the provider chosen
-in `providers.ts`; `MockPaymentProvider` until Razorpay keys are set) → `LedgerService.recordDonation` (via
-`DrizzleLedgerRepository`, real SHA-256 hash chaining) → `posts.raisedAmount`
-updated. `GET /posts` joins `users`/`organizations` via `PostQueryService`
+**Payments (BUILD-PLAN 2.4)** follow Razorpay's three steps.
+`POST /posts/:id/donate` → `ContributionService.start`: checks the post,
+creates an order through the `PaymentProvider` chosen in `providers.ts`,
+saves a `pending` row in `donations`, and returns `checkout` (which
+checkout the web app opens). The provider then calls
+`POST /webhooks/payments` (mounted before the JSON parser; raw body) →
+`PaymentService.readWebhook` verifies the signature →
+`ContributionService.confirm`, which in ONE transaction locks the
+donation row, writes the ledger entry (`DrizzleLedgerRepository`, SHA-256
+hash chaining, appended inside the caller's transaction), updates
+`posts.raisedAmount`/funded, and publishes the like or comment. Repeated
+webhooks are no-ops. With `MockPaymentProvider`, the simulated
+checkout's Pay/Fail buttons call `POST /payments/mock/complete`, which
+signs a webhook and sends it down the same path. `GET /posts` joins `users`/`organizations` via `PostQueryService`
 to build the `PublicPost` DTOs the frontend consumes; `GET /posts/:id/ledger`
 returns that post's slice of the chain.
 
