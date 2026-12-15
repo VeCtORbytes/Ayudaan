@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, ne, or } from "drizzle-orm";
 import { db, type DbExecutor } from "../db/client.js";
 import { donations, milestones, organizations, payoutAccounts, payouts, posts, users } from "../db/schema.js";
 import type { PayoutProvider } from "../interfaces/payout-provider.js";
+import type { LedgerService } from "./ledger-service.js";
 
 const toPaise = (rupees: string) => Math.round(Number(rupees) * 100);
 const toRupees = (paise: number) => (paise / 100).toFixed(2);
@@ -70,7 +71,10 @@ type Recipient = { organizationId: number } | { userId: number };
  * released until it's unfrozen.
  */
 export class PayoutService {
-  constructor(private readonly provider: PayoutProvider) {}
+  constructor(
+    private readonly provider: PayoutProvider,
+    private readonly ledgerService: LedgerService
+  ) {}
 
   /** The recipient's payout account, created at the provider the first time. */
   async ensureAccount(recipient: Recipient) {
@@ -147,7 +151,13 @@ export class PayoutService {
     for (const { id } of due) {
       await db.transaction(async (tx) => {
         const [row] = await tx
-          .select({ id: payouts.id, transferId: payouts.providerTransferId, accountId: payouts.payoutAccountId })
+          .select({
+            id: payouts.id,
+            transferId: payouts.providerTransferId,
+            accountId: payouts.payoutAccountId,
+            amount: payouts.amount,
+            milestoneId: payouts.milestoneId,
+          })
           .from(payouts)
           .where(and(eq(payouts.id, id), eq(payouts.status, "held")))
           .for("update", { skipLocked: true });
@@ -162,6 +172,18 @@ export class PayoutService {
         if (account?.frozen) return;
         await this.provider.releaseTransfer(row.transferId!);
         await tx.update(payouts).set({ status: "released", releasedAt: new Date() }).where(eq(payouts.id, row.id));
+        // Public record of the money going out. The transfer ID makes it
+        // impossible to record the same release twice.
+        await this.ledgerService.record(
+          {
+            kind: "payout",
+            postId,
+            amount: row.amount,
+            providerTransactionId: row.transferId,
+            payload: { milestoneId: row.milestoneId, payoutId: row.id, payoutAccountId: row.accountId },
+          },
+          tx
+        );
       });
     }
   }

@@ -9,9 +9,12 @@ describe("LedgerService", () => {
     const expectedRecords: LedgerEntryRecord[] = [
       {
         id: 1,
+        kind: "donation",
         postId: 10,
         donorUserId: 2,
         amount: "500.00",
+        providerTransactionId: "tx_1",
+        payload: {},
         hash: "abc",
         prevHash: null,
         createdAt: new Date("2026-01-01T00:00:00Z"),
@@ -30,7 +33,8 @@ describe("LedgerService", () => {
     };
 
     const service = new LedgerService(fakeRepo);
-    const result = await service.recordDonation({
+    const result = await service.record({
+      kind: "donation",
       postId: 10,
       donorUserId: 2,
       amount: "500.00",

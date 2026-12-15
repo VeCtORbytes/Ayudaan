@@ -55,6 +55,18 @@ export const donationStatusEnum = pgEnum("donation_status", ["pending", "confirm
 // in escrow; released = paid out to the recipient.
 export const payoutStatusEnum = pgEnum("payout_status", ["pending", "held", "released"]);
 
+// What a ledger entry records: money coming in (donation), a decision
+// (proof_approved, milestone_opened, grant_awarded) or money going out
+// (payout, refund).
+export const ledgerKindEnum = pgEnum("ledger_kind", [
+  "donation",
+  "proof_approved",
+  "milestone_opened",
+  "payout",
+  "refund",
+  "grant_awarded",
+]);
+
 export const grantModeEnum = pgEnum("grant_mode", ["direct", "application"]);
 
 export const orgDocumentTypeEnum = pgEnum("org_document_type", ["darpan", "12a", "80g", "csr1", "other"]);
@@ -159,18 +171,22 @@ export const posts = pgTable("posts", {
 
 // Append-only. See spec section 9 — the DB role used by LedgerService for
 // writes should have INSERT only on this table (no UPDATE/DELETE grant).
+// One hash chain across the whole table records every donation, decision
+// and disbursement (see DrizzleLedgerRepository for the hash).
 export const ledgerEntries = pgTable("ledger_entries", {
   id: serial("id").primaryKey(),
+  kind: ledgerKindEnum("kind").notNull().default("donation"),
   postId: integer("post_id")
     .notNull()
     .references(() => posts.id),
-  donorUserId: integer("donor_user_id").references(() => users.id), // null = anonymous
-  amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
-  // Idempotency key (spec section 9) — a retried payment webhook can't
-  // double-count a donation.
-  providerTransactionId: varchar("provider_transaction_id", { length: 255 })
-    .notNull()
-    .unique(),
+  donorUserId: integer("donor_user_id").references(() => users.id), // donations only; null = anonymous
+  amount: numeric("amount", { precision: 14, scale: 2 }), // null for decisions
+  // The provider's payment or transfer ID: an idempotency key, so a retried
+  // webhook or settlement can't record the same money twice.
+  providerTransactionId: varchar("provider_transaction_id", { length: 255 }).unique(),
+  // Details of the entry, e.g. which step was approved and its proof's
+  // document hashes. Part of the hash.
+  payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
   prevHash: varchar("prev_hash", { length: 64 }),
   hash: varchar("hash", { length: 64 }).notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),

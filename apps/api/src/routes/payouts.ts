@@ -4,11 +4,12 @@ import { logAdminAction } from "../admin-actions.js";
 import { requireDevAuth } from "../auth/middleware.js";
 import { db } from "../db/client.js";
 import { organizations, payoutAccounts, payouts, users } from "../db/schema.js";
+import { ledgerService } from "../ledger.js";
 import { payoutProvider } from "../providers.js";
 import { PayoutService } from "../services/payout-service.js";
 
 // One shared PayoutService for every route that moves escrowed money.
-export const payoutService = new PayoutService(payoutProvider);
+export const payoutService = new PayoutService(payoutProvider, ledgerService);
 
 /** Runs settle() without failing the request: a provider error just means it retries next time. */
 export async function settleQuietly(postId: number) {

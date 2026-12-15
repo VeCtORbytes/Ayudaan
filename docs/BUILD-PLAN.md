@@ -259,17 +259,21 @@ is approved.
 ### 2.6 Record decisions in the ledger too · M
 The spec's ledger records *decisions and disbursements*, not just
 donations.
-- [ ] Generalize `ledger_entries`: add a `kind` column
+- [x] Generalize `ledger_entries`: add a `kind` column
   (`donation`, `proof_approved`, `milestone_opened`, `payout`, and later
   `refund`, `grant_awarded`) and a `payload` jsonb column. `amount` and the
   donor become optional.
-- [ ] Hash over a **canonical** JSON with keys sorted recursively.
+- [x] Hash over a **canonical** JSON with keys sorted recursively.
   Postgres reorders keys inside jsonb, so without sorting the hashes won't
   reproduce. Always format amounts as `"123.00"` before hashing.
 - [ ] Nothing is live yet, so reset the development database instead of
-  writing compatibility code for old hashes.
-- [ ] A proof approval writes `proof_approved` with the document hash in
-  its payload, and each escrow release (2.5) writes a `payout` entry.
+  writing compatibility code for old hashes. (Run this on each developer's
+  machine: drop the `public` and `drizzle` schemas, then `npm run
+  db:migrate` and `npm run db:seed --workspace=apps/api`.)
+- [x] A proof approval writes `proof_approved` with the document hashes in
+  its payload, each step opening writes `milestone_opened` (step 1 when the
+  post is created), and each escrow release (2.5) writes a `payout` entry.
+- [x] Web: a "Public ledger" list on each post card, in plain words.
 - **Done when:** a post's ledger shows donations, approvals, milestone
   openings and payouts in one unbroken chain, and a test recomputes every
   hash.

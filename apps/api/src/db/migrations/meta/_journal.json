@@ -43,6 +43,13 @@
       "when": 1797317340714,
       "tag": "0005_next_changeling",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797318351455,
+      "tag": "0006_plain_fabian_cortez",
+      "breakpoints": true
     }
   ]
 }

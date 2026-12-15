@@ -1,4 +1,4 @@
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { Router } from "express";
 import { requireOrgAuth } from "../auth/middleware.js";
 import { db } from "../db/client.js";
@@ -66,7 +66,7 @@ usersRouter.get("/users/:id/donations-made", async (req, res) => {
     })
     .from(ledgerEntries)
     .innerJoin(posts, eq(ledgerEntries.postId, posts.id))
-    .where(eq(ledgerEntries.donorUserId, userId))
+    .where(and(eq(ledgerEntries.donorUserId, userId), eq(ledgerEntries.kind, "donation")))
     .orderBy(desc(ledgerEntries.createdAt));
 
   res.json(rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })));
@@ -93,7 +93,8 @@ usersRouter.get("/users/:id/donations-received", async (req, res) => {
     })
     .from(ledgerEntries)
     .innerJoin(posts, eq(ledgerEntries.postId, posts.id))
-    .where(eq(posts.authorUserId, userId))
+    // Only money in: the ledger also holds approvals and payouts.
+    .where(and(eq(posts.authorUserId, userId), eq(ledgerEntries.kind, "donation")))
     .orderBy(desc(ledgerEntries.createdAt));
 
   const donorIds = [...new Set(rows.map((r) => r.donorUserId).filter((id): id is number => id !== null))];

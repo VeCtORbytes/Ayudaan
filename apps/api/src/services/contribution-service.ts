@@ -116,12 +116,14 @@ export class ContributionService {
         return result("failed", false, null);
       }
 
-      const entry = await this.ledgerService.recordDonation(
+      const entry = await this.ledgerService.record(
         {
+          kind: "donation",
           postId: donation.postId,
           donorUserId: donation.donorUserId,
           amount: donation.amount,
           providerTransactionId: event.paymentId,
+          payload: { purpose: donation.purpose },
         },
         tx
       );

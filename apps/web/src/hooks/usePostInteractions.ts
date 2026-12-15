@@ -49,7 +49,7 @@ export function usePostInteractions(reload: () => Promise<void>) {
 
   const postCardProps = useCallback(
     (post: PublicPost) => ({
-      recentDonations: ledgerByPost[post.id] ?? [],
+      ledgerEntries: ledgerByPost[post.id] ?? [],
       proofEntries: proofByPost[post.id] ?? [],
       likeStatus: likeByPost[post.id],
       // Starts the payment; the card opens the checkout it returns.

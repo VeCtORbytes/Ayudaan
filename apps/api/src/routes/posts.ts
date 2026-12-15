@@ -4,9 +4,8 @@ import type { PublicLedgerEntry } from "@ayudaan/shared-types";
 import { attachIndividualIfPresent, requireAnyAuth } from "../auth/middleware.js";
 import { db } from "../db/client.js";
 import { posts, users } from "../db/schema.js";
-import { DrizzleLedgerRepository } from "../db/repositories/ledger-repository.js";
-import { LedgerService } from "../services/ledger-service.js";
 import { PostQueryService } from "../services/post-query-service.js";
+import { ledgerService } from "../ledger.js";
 import { contributionService } from "./payments.js";
 import { createPostWithMilestones, parseMilestones } from "../services/milestones.js";
 
@@ -16,7 +15,6 @@ export const postsRouter = Router();
 // section 8. Which payment provider (mock or Razorpay) is decided in
 // providers.ts from the keys in .env, not here.
 const postQueryService = new PostQueryService();
-const ledgerService = new LedgerService(new DrizzleLedgerRepository());
 
 postsRouter.get("/posts", async (_req, res) => {
   const list = await postQueryService.listActive();
@@ -85,6 +83,8 @@ postsRouter.get("/posts/:id/ledger", async (req, res) => {
 
   const publicEntries: PublicLedgerEntry[] = entries.map((e) => ({
     id: e.id,
+    kind: e.kind,
+    payload: e.payload,
     postId: e.postId,
     donorDisplayName: e.donorUserId ? donorNameById.get(e.donorUserId) ?? "Donor" : null,
     amount: e.amount,

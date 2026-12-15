@@ -2,6 +2,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { db, type DbExecutor } from "../db/client.js";
 import { milestones, posts } from "../db/schema.js";
 import { HttpError } from "../http-error.js";
+import { ledgerService } from "../ledger.js";
 
 // Requests above this many rupees must be split into at least 2 steps,
 // so the money isn't all handed over before any proof of work.
@@ -83,14 +84,22 @@ export async function createPostWithMilestones(
       .insert(posts)
       .values({ ...values, requestedAmount: total })
       .returning({ id: posts.id });
-    await tx.insert(milestones).values(
-      steps.map((step, i) => ({
-        postId: post.id,
-        seq: i + 1,
-        title: step.title,
-        amount: step.amount,
-        status: i === 0 ? ("open" as const) : ("locked" as const),
-      }))
+    const [first] = await tx
+      .insert(milestones)
+      .values(
+        steps.map((step, i) => ({
+          postId: post.id,
+          seq: i + 1,
+          title: step.title,
+          amount: step.amount,
+          status: i === 0 ? ("open" as const) : ("locked" as const),
+        }))
+      )
+      .returning({ id: milestones.id, seq: milestones.seq, title: milestones.title, amount: milestones.amount });
+    // Step 1 opens with the post, so the ledger records it like any other opening.
+    await ledgerService.record(
+      { kind: "milestone_opened", postId: post.id, amount: first.amount, payload: { milestoneId: first.id, seq: first.seq, title: first.title } },
+      tx
     );
     return post;
   });

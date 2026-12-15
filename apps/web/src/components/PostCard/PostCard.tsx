@@ -5,6 +5,7 @@ import { useAuth } from "../../context/AuthContext";
 import type { Checkout } from "../../lib/api";
 import { Avatar } from "../Avatar/Avatar";
 import { CommentSection } from "../CommentSection/CommentSection";
+import { LedgerList } from "../LedgerList/LedgerList";
 import { Milestones } from "../Milestones/Milestones";
 import { ProofOfWork } from "../ProofOfWork/ProofOfWork";
 import { SimulatedCheckout } from "../SimulatedCheckout/SimulatedCheckout";
@@ -13,7 +14,7 @@ import styles from "./PostCard.module.css";
 
 interface PostCardProps {
   post: PublicPost;
-  recentDonations?: PublicLedgerEntry[];
+  ledgerEntries?: PublicLedgerEntry[];
   proofEntries?: ProofEntry[];
   likeStatus?: LikeStatus;
   onDonate?: (amountInRupees: number) => Promise<Checkout>;
@@ -39,7 +40,7 @@ function formatRupees(amount: string) {
  */
 export function PostCard({
   post,
-  recentDonations = [],
+  ledgerEntries = [],
   proofEntries = [],
   likeStatus,
   onDonate,
@@ -116,7 +117,8 @@ export function PostCard({
     navigator.clipboard?.writeText(url).catch(() => {});
   }
 
-  const donorNames = recentDonations
+  const donorNames = ledgerEntries
+    .filter((d) => d.kind === "donation")
     .map((d) => d.donorDisplayName)
     .filter((name): name is string => Boolean(name));
 
@@ -170,6 +172,8 @@ export function PostCard({
       </div>
 
       <Milestones milestones={post.milestones} />
+
+      <LedgerList entries={ledgerEntries} />
 
       {!completed && (
       <div className={styles.donateRow}>

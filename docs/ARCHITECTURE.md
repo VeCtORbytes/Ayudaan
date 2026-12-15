@@ -242,6 +242,22 @@ a reason, through `routes/milestones.ts`, audit-logged via
 fill steps in order, computed from `posts.raisedAmount` by
 `milestoneRaised`.
 
+## Ledger — one hash chain for money in, decisions and money out (BUILD-PLAN 2.6)
+
+Every `ledger_entries` row has a `kind`: `donation` (written by
+`ContributionService.confirm`), `milestone_opened` (step 1 by
+`createPostWithMilestones`, later steps by the milestone review route),
+`proof_approved` (milestone review, with the proof files' document hashes
+in `payload`) and `payout` (each escrow release in `PayoutService.settle`),
+with `refund` and `grant_awarded` reserved. All are written through the
+single `ledgerService` in `apps/api/src/ledger.ts`, inside the
+transaction of the change they record. The hash is `computeLedgerHash`:
+sha256 of `canonicalJson` (keys sorted at every level, amounts as
+"123.00") of the entry plus the previous entry's hash, so it recomputes
+exactly from stored rows even though Postgres reorders jsonb keys.
+Anything that means "donations" (e.g. `/users/:id/donations-received`)
+filters on `kind = 'donation'`.
+
 ## Escrow — held until the step opens (BUILD-PLAN 2.5)
 
 When a payment is confirmed, `ContributionService.confirm` also calls

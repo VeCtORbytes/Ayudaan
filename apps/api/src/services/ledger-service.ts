@@ -10,7 +10,8 @@ import type {
 export class LedgerService {
   constructor(private readonly repo: ILedgerRepository) {}
 
-  async recordDonation(entry: LedgerEntryInput, tx?: DbExecutor) {
+  /** Appends an entry (a donation, decision or disbursement) to the chain. */
+  async record(entry: LedgerEntryInput, tx?: DbExecutor) {
     return this.repo.append(entry, tx);
   }
 

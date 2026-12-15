@@ -8,18 +8,49 @@ import type {
   LedgerEntryRecord,
 } from "../../interfaces/ledger-repository.js";
 
-function computeHash(payload: {
+/**
+ * JSON with object keys sorted at every level, so the same data always
+ * gives the same string. Needed because Postgres stores jsonb with its own
+ * key order: without sorting, a payload read back from the database would
+ * hash differently from the one written.
+ */
+export function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value ?? null);
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  const obj = value as Record<string, unknown>;
+  return `{${Object.keys(obj)
+    .filter((k) => obj[k] !== undefined)
+    .sort()
+    .map((k) => `${JSON.stringify(k)}:${canonicalJson(obj[k])}`)
+    .join(",")}}`;
+}
+
+/**
+ * The tamper-evidence hash of one ledger entry (spec section 9): sha256 of
+ * the canonical JSON of everything the entry records, plus the previous
+ * entry's hash. Changing any field of any entry breaks every hash after it.
+ * Exported so anyone (tests, the verify page in BUILD-PLAN 5.1) can
+ * recompute it from the stored rows.
+ */
+export function computeLedgerHash(entry: {
+  kind: string;
   postId: number;
-  donorUserId: number | null;
-  amount: string;
-  providerTransactionId: string;
+  donorUserId?: number | null;
+  amount?: string | null;
+  providerTransactionId?: string | null;
+  payload?: Record<string, unknown> | null;
   prevHash: string | null;
 }): string {
-  // Canonical JSON of the fields that make this entry unique, chained to
-  // the previous entry's hash — the actual tamper-evidence mechanism
-  // described in spec section 9, independent of the later Polygon
-  // anchoring layer.
-  const canonical = JSON.stringify(payload);
+  const canonical = canonicalJson({
+    kind: entry.kind,
+    postId: entry.postId,
+    donorUserId: entry.donorUserId ?? null,
+    // Always "123.00", however the amount was written or read back.
+    amount: entry.amount == null ? null : Number(entry.amount).toFixed(2),
+    providerTransactionId: entry.providerTransactionId ?? null,
+    payload: entry.payload ?? {},
+    prevHash: entry.prevHash,
+  });
   return createHash("sha256").update(canonical).digest("hex");
 }
 
@@ -52,18 +83,19 @@ export class DrizzleLedgerRepository implements ILedgerRepository {
         .limit(1);
 
       const prevHash = last?.hash ?? null;
-      const hash = computeHash({ ...entry, prevHash });
+      const values = {
+        kind: entry.kind,
+        postId: entry.postId,
+        donorUserId: entry.donorUserId ?? null,
+        amount: entry.amount == null ? null : Number(entry.amount).toFixed(2),
+        providerTransactionId: entry.providerTransactionId ?? null,
+        payload: entry.payload ?? {},
+      };
+      const hash = computeLedgerHash({ ...values, prevHash });
 
       const [inserted] = await tx
         .insert(ledgerEntries)
-        .values({
-          postId: entry.postId,
-          donorUserId: entry.donorUserId,
-          amount: entry.amount,
-          providerTransactionId: entry.providerTransactionId,
-          prevHash,
-          hash,
-        })
+        .values({ ...values, prevHash, hash })
         .returning({ id: ledgerEntries.id, hash: ledgerEntries.hash });
 
       return { id: inserted.id, hash: inserted.hash };
@@ -75,9 +107,12 @@ export class DrizzleLedgerRepository implements ILedgerRepository {
     return db
       .select({
         id: ledgerEntries.id,
+        kind: ledgerEntries.kind,
         postId: ledgerEntries.postId,
         donorUserId: ledgerEntries.donorUserId,
         amount: ledgerEntries.amount,
+        providerTransactionId: ledgerEntries.providerTransactionId,
+        payload: ledgerEntries.payload,
         hash: ledgerEntries.hash,
         prevHash: ledgerEntries.prevHash,
         createdAt: ledgerEntries.createdAt,

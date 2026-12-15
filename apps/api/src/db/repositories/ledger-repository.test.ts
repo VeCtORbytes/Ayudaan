@@ -1,11 +1,10 @@
 import "../../test-helpers/test-env.js";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { asc } from "drizzle-orm";
 import { db } from "../client.js";
 import { ledgerEntries, posts } from "../schema.js";
-import { DrizzleLedgerRepository } from "./ledger-repository.js";
+import { computeLedgerHash, DrizzleLedgerRepository } from "./ledger-repository.js";
 import { setupTestDb, type TestDbContext } from "../../test-helpers/db.js";
 
 describe("DrizzleLedgerRepository", () => {
@@ -36,6 +35,7 @@ describe("DrizzleLedgerRepository", () => {
 
     for (let i = 1; i <= 3; i++) {
       await repo.append({
+        kind: "donation",
         postId: post.id,
         donorUserId: null,
         amount: "500.00",
@@ -52,17 +52,7 @@ describe("DrizzleLedgerRepository", () => {
       if (i > 0) {
         assert.equal(entry.prevHash, entries[i - 1].hash);
       }
-      const expectedHash = createHash("sha256")
-        .update(
-          JSON.stringify({
-            postId: entry.postId,
-            donorUserId: entry.donorUserId,
-            amount: entry.amount,
-            providerTransactionId: entry.providerTransactionId,
-            prevHash: entry.prevHash,
-          })
-        )
-        .digest("hex");
+      const expectedHash = computeLedgerHash(entry);
       assert.equal(entry.hash, expectedHash);
     }
   });
@@ -80,6 +70,7 @@ describe("DrizzleLedgerRepository", () => {
     await Promise.all(
       Array.from({ length: 20 }, (_, idx) =>
         repo.append({
+          kind: "donation",
           postId: post.id,
           donorUserId: null,
           amount: "100.00",

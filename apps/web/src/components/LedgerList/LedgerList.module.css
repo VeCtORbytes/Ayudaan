@@ -1,0 +1,55 @@
+.ledger {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.toggle {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink-soft);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.meta {
+  font-size: 11px;
+  color: var(--color-ink-soft);
+}
+
+.donation {
+  color: var(--color-ink);
+}
+.milestone_opened,
+.grant_awarded {
+  color: var(--color-marigold-deep);
+}
+.proof_approved,
+.payout {
+  color: var(--color-verified);
+}
+.refund {
+  color: var(--color-stamp);
+}

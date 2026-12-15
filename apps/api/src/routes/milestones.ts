@@ -4,6 +4,7 @@ import { logAdminAction } from "../admin-actions.js";
 import { requireDevAuth } from "../auth/middleware.js";
 import { db } from "../db/client.js";
 import { milestones, organizations, posts, proofOfUse, users } from "../db/schema.js";
+import { ledgerService } from "../ledger.js";
 import { settleQuietly } from "./payouts.js";
 
 export const milestonesRouter = Router();
@@ -95,20 +96,53 @@ milestonesRouter.post("/milestones/:id/review", requireDevAuth, async (req, res)
       .update(milestones)
       .set(approve ? { status: "approved", reviewNote: null } : { status: "rejected", reviewNote: why })
       .where(and(eq(milestones.id, milestoneId), eq(milestones.status, "proof_submitted")))
-      .returning({ id: milestones.id, postId: milestones.postId, seq: milestones.seq, status: milestones.status });
+      .returning({
+        id: milestones.id,
+        postId: milestones.postId,
+        seq: milestones.seq,
+        title: milestones.title,
+        status: milestones.status,
+      });
     if (!step) return null;
 
     let nextMilestoneId: number | null = null;
     let postCompleted = false;
     if (approve) {
+      // Public record of the decision, with the fingerprints of the proof
+      // files it was based on.
+      const proofs = await tx
+        .select({ documentHash: proofOfUse.documentHash })
+        .from(proofOfUse)
+        .where(eq(proofOfUse.milestoneId, step.id))
+        .orderBy(asc(proofOfUse.id));
+      await ledgerService.record(
+        {
+          kind: "proof_approved",
+          postId: step.postId,
+          payload: { milestoneId: step.id, seq: step.seq, title: step.title, documentHashes: proofs.map((p) => p.documentHash) },
+        },
+        tx
+      );
+
       const [next] = await tx
         .update(milestones)
         .set({ status: "open" })
         .where(
           and(eq(milestones.postId, step.postId), eq(milestones.seq, step.seq + 1), eq(milestones.status, "locked"))
         )
-        .returning({ id: milestones.id });
+        .returning({ id: milestones.id, seq: milestones.seq, title: milestones.title, amount: milestones.amount });
       nextMilestoneId = next?.id ?? null;
+      if (next) {
+        await ledgerService.record(
+          {
+            kind: "milestone_opened",
+            postId: step.postId,
+            amount: next.amount,
+            payload: { milestoneId: next.id, seq: next.seq, title: next.title },
+          },
+          tx
+        );
+      }
 
       if (!next) {
         // That was the last step: the post is complete.

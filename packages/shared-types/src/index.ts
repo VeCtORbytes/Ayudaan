@@ -45,11 +45,17 @@ export interface PublicPost {
   daysLeft?: number;
 }
 
+export type LedgerKind = "donation" | "proof_approved" | "milestone_opened" | "payout" | "refund" | "grant_awarded";
+
+// One entry of the public, hash-chained ledger: money in (donation), a
+// decision (proof_approved, milestone_opened) or money out (payout).
 export interface PublicLedgerEntry {
   id: number;
+  kind: LedgerKind;
   postId: number;
-  donorDisplayName: string | null; // null = anonymous
-  amount: string;
+  donorDisplayName: string | null; // donations only; null = anonymous
+  amount: string | null; // null for decisions
+  payload: Record<string, unknown>;
   hash: string;
   prevHash: string | null;
   createdAt: string;

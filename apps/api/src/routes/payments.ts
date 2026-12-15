@@ -3,21 +3,17 @@ import { Router } from "express";
 import { and, eq } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { donations } from "../db/schema.js";
-import { DrizzleLedgerRepository } from "../db/repositories/ledger-repository.js";
 import { HttpError } from "../http-error.js";
 import { MockPaymentProvider } from "../payments/mock-payment-provider.js";
+import { ledgerService } from "../ledger.js";
 import { paymentProvider } from "../providers.js";
 import { ContributionService } from "../services/contribution-service.js";
-import { LedgerService } from "../services/ledger-service.js";
 import { PaymentService } from "../services/payment-service.js";
 import { settleQuietly } from "./payouts.js";
 
 // One shared ContributionService for every route that takes money
 // (donate, like, comment) and for the webhook that confirms payments.
-export const contributionService = new ContributionService(
-  new PaymentService(paymentProvider),
-  new LedgerService(new DrizzleLedgerRepository())
-);
+export const contributionService = new ContributionService(new PaymentService(paymentProvider), ledgerService);
 
 /**
  * Verifies a webhook and applies it. The single path every payment result
